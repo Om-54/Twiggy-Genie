@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AuthContext } from '@/lib/auth/session';
-import { createSupabaseAdminClient } from '@/lib/database/supabase';
+import { createSupabaseAdminClient, hasPrivilegedDbAccess } from '@/lib/database/supabase';
 import {
   cancelOrder,
   getRestaurantMenu,
@@ -101,7 +101,7 @@ async function withToolAudit<T>(
   fn: () => Promise<T>
 ) {
   const startedAt = Date.now();
-  const auditDb = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const auditDb = hasPrivilegedDbAccess()
     ? createSupabaseAdminClient()
     : auth.supabase;
   try {

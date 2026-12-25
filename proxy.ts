@@ -1,5 +1,10 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  LOCAL_SESSION_COOKIE_NAME,
+  verifyLocalAccessToken,
+} from '@/lib/database/local-preview-store';
+import { isLocalPreviewEnabled } from '@/lib/database/preview-mode';
 
 const PROTECTED_PAGE_PREFIXES = [
   '/genie',
@@ -32,6 +37,18 @@ export async function proxy(request: NextRequest) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (isLocalPreviewEnabled()) {
+    const localToken = request.cookies.get(LOCAL_SESSION_COOKIE_NAME)?.value ?? '';
+    const claims = localToken ? verifyLocalAccessToken(localToken) : null;
+    if (!claims && isProtectedPage(pathname)) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/login';
+      loginUrl.searchParams.set('next', pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    return supabaseResponse;
+  }
+
   if (!url || !anonKey) {
     if (isProtectedPage(pathname)) {
       const loginUrl = request.nextUrl.clone();

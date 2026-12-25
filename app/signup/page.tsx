@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, Sparkles } from 'lucide-react';
@@ -31,6 +31,22 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [localPreview, setLocalPreview] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((json) => {
+        if (active && json.local_preview) {
+          setLocalPreview(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function toggleAllergen(tag: string) {
     setAllergens((prev) =>
@@ -44,6 +60,45 @@ export default function SignupPage() {
     setInfo(null);
     setLoading(true);
     try {
+      const parsedBudget = Number(budget);
+      const cleanBudget =
+        Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.trunc(parsedBudget) : null;
+
+      let useLocalPreview = localPreview;
+      if (!useLocalPreview) {
+        const healthRes = await fetch('/api/health').catch(() => null);
+        const healthJson = healthRes?.ok ? await healthRes.json().catch(() => null) : null;
+        if (healthJson?.local_preview) {
+          useLocalPreview = true;
+          setLocalPreview(true);
+        }
+      }
+
+      if (useLocalPreview) {
+        const res = await fetch('/api/local/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'signup',
+            name: name.trim() || 'Foodie',
+            email: email.trim(),
+            password,
+            city,
+            diet,
+            allergens,
+            default_budget: cleanBudget,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          setError(json.message ?? 'Unable to create local preview account.');
+          return;
+        }
+        router.push('/genie');
+        router.refresh();
+        return;
+      }
+
       const supabase = createSupabaseBrowserClient();
       const { data, error: signUpErr } = await supabase.auth.signUp({
         email: email.trim(),

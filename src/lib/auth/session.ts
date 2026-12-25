@@ -1,4 +1,13 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
+import {
+  createLocalPreviewSupabaseClient,
+  findLocalUserById,
+  LOCAL_SESSION_COOKIE_NAME,
+  toSupabaseUser,
+  verifyLocalAccessToken,
+} from '@/lib/database/local-preview-store';
+import { isLocalPreviewEnabled } from '@/lib/database/preview-mode';
 import {
   createSupabaseBearerClient,
   createSupabaseCookieServerClient,
@@ -32,6 +41,20 @@ export async function resolveStrictBearerAuth(request: Request): Promise<AuthCon
     throw new CommerceError('AUTH_REQUIRED', 'Missing or malformed Authorization: Bearer token.', 401);
   }
 
+  if (isLocalPreviewEnabled()) {
+    const claims = verifyLocalAccessToken(token);
+    const record = claims ? findLocalUserById(claims.userId) : null;
+    if (!record) {
+      throw new CommerceError('AUTH_REQUIRED', 'Invalid or expired bearer token.', 401);
+    }
+    return {
+      user: toSupabaseUser(record),
+      accessToken: token,
+      supabase: createLocalPreviewSupabaseClient('authenticated', record.id, token),
+      mode: 'bearer',
+    };
+  }
+
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     throw new CommerceError('AUTH_REQUIRED', 'Authentication service unavailable.', 401);
   }
@@ -63,6 +86,22 @@ export async function resolveRequestAuth(request: Request): Promise<AuthContext>
   const authHeader = request.headers.get('authorization');
   if (authHeader !== null) {
     return resolveStrictBearerAuth(request);
+  }
+
+  if (isLocalPreviewEnabled()) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(LOCAL_SESSION_COOKIE_NAME)?.value ?? '';
+    const claims = token ? verifyLocalAccessToken(token) : null;
+    const record = claims ? findLocalUserById(claims.userId) : null;
+    if (!record) {
+      throw new CommerceError('AUTH_REQUIRED', 'Authentication required.', 401);
+    }
+    return {
+      user: toSupabaseUser(record),
+      accessToken: token,
+      supabase: createLocalPreviewSupabaseClient('authenticated', record.id, token),
+      mode: 'cookie',
+    };
   }
 
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -100,6 +139,20 @@ export async function resolveOptionalRequestAuth(request: Request): Promise<Auth
   const authHeader = request.headers.get('authorization');
   if (authHeader !== null) {
     return resolveStrictBearerAuth(request);
+  }
+
+  if (isLocalPreviewEnabled()) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(LOCAL_SESSION_COOKIE_NAME)?.value ?? '';
+    const claims = token ? verifyLocalAccessToken(token) : null;
+    const record = claims ? findLocalUserById(claims.userId) : null;
+    if (!record) return null;
+    return {
+      user: toSupabaseUser(record),
+      accessToken: token,
+      supabase: createLocalPreviewSupabaseClient('authenticated', record.id, token),
+      mode: 'cookie',
+    };
   }
 
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {

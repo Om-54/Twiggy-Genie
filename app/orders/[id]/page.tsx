@@ -60,9 +60,41 @@ export default function OrderTrackingPage({
     };
 
     fetchLatest();
+    let es: EventSource | null = null;
+    if (typeof EventSource !== 'undefined') {
+      es = new EventSource(`/api/orders/${encodeURIComponent(id)}/stream`);
+      es.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data) as {
+            effectiveStatus?: OrderStatus;
+            cancellable?: boolean;
+            events?: OrderTrackingResponse['events'];
+          };
+          if (active && payload.effectiveStatus) {
+            setTracking((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    effectiveStatus: payload.effectiveStatus!,
+                    cancellable: Boolean(payload.cancellable),
+                    events: Array.isArray(payload.events) ? payload.events : prev.events,
+                  }
+                : prev
+            );
+          }
+        } catch {
+          // Ignore malformed SSE event
+        }
+      };
+      es.onerror = () => {
+        es?.close();
+      };
+    }
+
     const timer = setInterval(fetchLatest, 10000);
     return () => {
       active = false;
+      es?.close();
       clearInterval(timer);
     };
   }, [id]);

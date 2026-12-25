@@ -1,19 +1,19 @@
 # Twiggy Genie — Build Status
 
-Last Updated: 2026-12-25 19:15 IST
+Last Updated: 2026-12-26 00:35 IST
 
 ## Phase Progress
 
 | Phase | Name | Status | Gate Criteria |
 |---|---|---|---|
 | Phase 0 | Research and Requirements | Done | Verified dataset analysis, acceptance criteria, tech research, dependency choices, pinned shared contracts (`DEC-003`–`DEC-008`) |
-| Phase 1 | Foundation | Hardened (Pending live Supabase creds) | Repo initialized, hardened SQL schema/RLS/RPC (`0001_initial_schema.sql`), idempotent seeder (`scripts/seed.ts`), dual Auth fail-closed `401`, Profiles partial-update protection |
-| Phase 2 | Commerce and Guardrails | Hardened (42 Vitest tests pass; DB pending) | Shared `service.ts`, optimistic cart version lock, `max_budget` request enforcement, `quantity=0` / cumulative `max(50)` fixes, post-preview `409 CART_CHANGED` ordering, atomic `place_order_atomic` |
-| Phase 3 | MCP Interoperability | Hardened (Contract + Playwright 401 verified; Live Inspector pending) | Stateless Streamable HTTP `/mcp` with 8 exact tools, compact text payloads, Bearer auth, `OPTIONS` CORS, atomic RPC rate limit on `/api/eval/token` |
-| Phase 4 | Genie AI Agent | Hardened (Live Gemini test pending) | `/api/chat` SSRF-pinned origin, DB-reconstructed prior turns, pre-commit `429` retry + `GEMINI_FALLBACK_MODEL`, `messageMetadata` usage emission, `max_budget` instructions |
-| Phase 5 | Frontend and USP Integration | Verified Offline (`next build` + 8/8 Playwright Chromium smoke tests pass) | All 10 screens, responsive 3-col `/genie` workspace, expanded Smart Rescue cuisine keyword matching (`agent-3-usp`), Stage-2 modal budget excess, Web Speech controls |
-| Phase 6 | Evaluations and Bonus Features | Script Hardened (Blocked on live creds) | `scripts/evaluate.ts` fixed (`assertNoProhibitedSafetyCopy`, refusal-clause-aware `D####` grading, Intent `#5`/`#6` strict checks, multi-turn `>₹2,000` Stage-2 check), `smoke-live.ts`, 42 passing Vitest checks |
-| Phase 7 | Final Deployment and Audit | Blocked on Credentials | Interim security audit completed (`docs/AUDIT_REPORT.md`) & all 20 findings remediated locally; awaiting `.env.local`, Supabase migration/seed, GitHub remote, and Vercel deployment |
+| Phase 1 | Foundation | Verified Locally (`TWIGGY_LOCAL_PREVIEW=true`); Hosted Supabase pending | Hardened SQL schema/RLS/RPC (`0001_initial_schema.sql`), idempotent seeder (`scripts/seed.ts`), dual Auth fail-closed `401`, isolated Local Preview store (`.local-preview/store.json`), demo access & signup race-condition guard |
+| Phase 2 | Commerce and Guardrails | Verified Locally (47/47 Vitest + live security); Hosted DB pending | Shared `service.ts`, optimistic cart version lock, `max_budget` request enforcement, `quantity=0` / cumulative `max(50)` fixes, post-preview `409 CART_CHANGED` ordering, atomic `place_order_atomic` |
+| Phase 3 | MCP Interoperability | Verified Locally via Official SDK (`docs/MCP_VERIFICATION.md`); Production HTTPS pending | Stateless Streamable HTTP `/mcp` with 8 exact tools verified over `@modelcontextprotocol/sdk` `Client` + `StreamableHTTPClientTransport`, Bearer auth, `OPTIONS` CORS, atomic RPC rate limit on `/api/eval/token` |
+| Phase 4 | Genie AI Agent | Local Demo MCP Verified; Live Gemini pending API key | `/api/chat` SSRF-pinned origin, DB-reconstructed prior turns, `local-demo-agent.ts` MCP tool calling, pre-commit `429` retry + `GEMINI_FALLBACK_MODEL`, `messageMetadata` usage emission, `max_budget` instructions |
+| Phase 5 | Frontend and USP Integration | Verified Locally (`local-preview.spec.ts` + 14 screenshots + 35-route build) | All 11 routes including landing/auth/explorer filters/menu/cart/Stage-2 checkout fix/SSE order tracking/history/profile, responsive 1440/1280/768/390 audit, Safety Passport & Smart Rescue, Web Speech controls |
+| Phase 6 | Evaluations and Bonus Features | Script Hardened + Priority-2 Bonuses Built; Live LLM Evals blocked on Gemini key | `scripts/evaluate.ts` hardened, Past-Order Preference Memory (`order-memory.ts`, `/api/orders/usual`, `"Order my usual"`), Live SSE Order Status Push (`/api/orders/[id]/stream`, `LiveOrderTrackerCard`), `smoke-live.ts`, `verify-mcp-protocol.ts`, `verify-live-security.ts`, 47/47 Vitest |
+| Phase 7 | Final Deployment and Audit | Blocked on Hosted Credentials | Interim security audit completed (`docs/AUDIT_REPORT.md`) & all 20 findings remediated locally; full local preview running cleanly at `http://localhost:3000`; awaiting hosted Supabase, Gemini API key, GitHub push (`Om-54/twiggy-genie`), and Vercel deployment |
 
 ## Active Subagent Ownership
 

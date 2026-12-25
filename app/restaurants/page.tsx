@@ -9,7 +9,17 @@ import { SafetyPassportBadge } from '@/components/safety-passport';
 import { SmartRescuePanel } from '@/components/smart-rescue';
 import { Button, Card, Input, Select, StatusPill } from '@/components/ui/primitives';
 import type { SearchRestaurantsResponse } from '@/lib/commerce/types';
-import { CITIES, type CityName } from '@/lib/database/types';
+import { CITIES, DIETARY_MODES, type CityName } from '@/lib/database/types';
+
+const FILTER_ALLERGENS = [
+  'peanut',
+  'tree_nut',
+  'dairy',
+  'gluten',
+  'soy',
+  'egg',
+  'shellfish',
+] as const;
 
 const CUISINES = [
   '',
@@ -33,6 +43,9 @@ function RestaurantsExplorerInner() {
   const [query, setQuery] = useState<string>('');
   const [openOnly, setOpenOnly] = useState<boolean>(true);
   const [jainOnly, setJainOnly] = useState<boolean>(false);
+  const [diet, setDiet] = useState<string>('');
+  const [excludeAllergen, setExcludeAllergen] = useState<string>('');
+  const [minRating, setMinRating] = useState<string>('');
   const [maxBudget, setMaxBudget] = useState<string>('');
   const [maxEta, setMaxEta] = useState<string>('');
   const [minSpice, setMinSpice] = useState<string>('');
@@ -51,6 +64,9 @@ function RestaurantsExplorerInner() {
         const sp = new URLSearchParams();
         if (city) sp.set('city', city);
         if (cuisine) sp.set('cuisine', cuisine);
+        if (diet) sp.set('diet', diet);
+        if (excludeAllergen) sp.set('allergens', excludeAllergen);
+        if (minRating.trim()) sp.set('min_rating', minRating.trim());
         if (query.trim()) sp.set('q', query.trim());
         sp.set('open_only', String(openOnly));
         if (jainOnly) sp.set('jain', 'true');
@@ -73,7 +89,7 @@ function RestaurantsExplorerInner() {
         setLoading(false);
       }
     },
-    [city, cuisine, query, openOnly, jainOnly, maxBudget, maxEta, minSpice]
+    [city, cuisine, diet, excludeAllergen, minRating, query, openOnly, jainOnly, maxBudget, maxEta, minSpice]
   );
 
   useEffect(() => {
@@ -81,6 +97,9 @@ function RestaurantsExplorerInner() {
     const sp = new URLSearchParams();
     if (city) sp.set('city', city);
     if (cuisine) sp.set('cuisine', cuisine);
+    if (diet) sp.set('diet', diet);
+    if (excludeAllergen) sp.set('allergens', excludeAllergen);
+    if (minRating.trim()) sp.set('min_rating', minRating.trim());
     if (query.trim()) sp.set('q', query.trim());
     sp.set('open_only', String(openOnly));
     if (jainOnly) sp.set('jain', 'true');
@@ -110,7 +129,7 @@ function RestaurantsExplorerInner() {
     return () => {
       active = false;
     };
-  }, [city, cuisine, query, openOnly, jainOnly, maxBudget, maxEta, minSpice]);
+  }, [city, cuisine, diet, excludeAllergen, minRating, query, openOnly, jainOnly, maxBudget, maxEta, minSpice]);
 
   async function handleSelectRescueDish(dishId: string) {
     setBusyDishId(dishId);
@@ -222,7 +241,47 @@ function RestaurantsExplorerInner() {
           </Button>
         </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+          <Select
+            value={diet}
+            onChange={(e) => setDiet(e.target.value)}
+            aria-label="Dietary filter"
+            className="w-auto min-w-[140px]"
+          >
+            <option value="">Profile Diet</option>
+            {DIETARY_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                Diet: {mode}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            value={excludeAllergen}
+            onChange={(e) => setExcludeAllergen(e.target.value)}
+            aria-label="Exclude allergen"
+            className="w-auto min-w-[155px]"
+          >
+            <option value="">+ Exclude Allergen</option>
+            {FILTER_ALLERGENS.map((a) => (
+              <option key={a} value={a}>
+                No {a.replace('_', ' ')}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            value={minRating}
+            onChange={(e) => setMinRating(e.target.value)}
+            aria-label="Minimum rating"
+            className="w-auto min-w-[130px]"
+          >
+            <option value="">Any Rating</option>
+            <option value="4.0">Rating 4.0+</option>
+            <option value="4.3">Rating 4.3+</option>
+            <option value="4.5">Rating 4.5+</option>
+          </Select>
+
           <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[#1C1917]">
             <input
               type="checkbox"

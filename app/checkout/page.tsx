@@ -142,7 +142,7 @@ export default function CheckoutPage() {
   }
 
   async function handleStage2FinalConfirm() {
-    if (!stage2Challenge || !stage2AckChecked) return;
+    if (!preview || !stage2Challenge || !stage2AckChecked) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -150,7 +150,7 @@ export default function CheckoutPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          confirmation_id: stage2Challenge.stage2_confirmation_id,
+          confirmation_id: preview.confirmation_id,
           second_confirmation_id: stage2Challenge.stage2_confirmation_id,
           confirm_high_value: true,
         }),

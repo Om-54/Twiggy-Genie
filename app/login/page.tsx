@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
@@ -17,21 +17,91 @@ function LoginFormInner() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [localPreview, setLocalPreview] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((json) => {
+        if (active && json.local_preview) {
+          setLocalPreview(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleDemoLogin() {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/local/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'demo' }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setError(json.message ?? 'Unable to start local demo session.');
+        return;
+      }
+      const safeNext =
+        nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/\\')
+          ? nextPath
+          : '/genie';
+      router.push(safeNext);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start local demo session.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const supabase = createSupabaseBrowserClient();
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+      let useLocalPreview = localPreview;
+      if (!useLocalPreview) {
+        const healthRes = await fetch('/api/health').catch(() => null);
+        const healthJson = healthRes?.ok ? await healthRes.json().catch(() => null) : null;
+        if (healthJson?.local_preview) {
+          useLocalPreview = true;
+          setLocalPreview(true);
+        }
+      }
 
-      if (signInErr) {
-        setError(signInErr.message);
-        return;
+      if (useLocalPreview) {
+        const res = await fetch('/api/local/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'login',
+            email: email.trim(),
+            password,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          setError(json.message ?? 'Invalid email or password.');
+          return;
+        }
+      } else {
+        const supabase = createSupabaseBrowserClient();
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+
+        if (signInErr) {
+          setError(signInErr.message);
+          return;
+        }
       }
 
       const safeNext =
@@ -80,6 +150,28 @@ function LoginFormInner() {
         <p className="mt-1 text-sm text-[#57534E]">
           Continue to Genie AI Workspace or track simulated orders.
         </p>
+
+        {localPreview && (
+          <div className="mt-4 rounded-2xl border border-[#FED7AA] bg-[#FFF0E5] p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#9A3412]">
+              Local Preview Demo Access (Development Only)
+            </p>
+            <p className="mt-1 text-xs text-[#57534E]">
+              Pre-configured profile: <strong>Omprakash</strong> • <strong>Pune</strong> •{' '}
+              <strong>Vegetarian</strong> • <strong>Budget ₹500</strong> •{' '}
+              <strong>Allergen: Peanut</strong>
+            </p>
+            <Button
+              type="button"
+              className="mt-3 w-full"
+              disabled={loading}
+              onClick={handleDemoLogin}
+            >
+              <Sparkles className="h-4 w-4" />
+              Try Demo as Omprakash (Pune)
+            </Button>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>

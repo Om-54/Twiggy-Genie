@@ -24,20 +24,35 @@ export function AppHeader({
   const pathname = usePathname();
   const router = useRouter();
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [localPreview, setLocalPreview] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
-    try {
-      const supabase = createSupabaseBrowserClient();
-      supabase.auth.getUser().then(({ data }) => {
-        if (active) {
-          setUserEmail(data.user?.email ?? null);
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then(async (health) => {
+        if (!active) return;
+        if (health.local_preview) {
+          setLocalPreview(true);
+          const localRes = await fetch('/api/local/auth');
+          const localJson = await localRes.json();
+          if (active) {
+            setUserEmail(localJson.user?.email ?? null);
+          }
+          return;
         }
-      });
-    } catch {
-      // Env unconfigured in static test
-    }
+        try {
+          const supabase = createSupabaseBrowserClient();
+          const { data } = await supabase.auth.getUser();
+          if (active) {
+            setUserEmail(data.user?.email ?? null);
+          }
+        } catch {
+          // Env unconfigured in static test
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -45,8 +60,12 @@ export function AppHeader({
 
   async function handleSignOut() {
     try {
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
+      if (localPreview) {
+        await fetch('/api/local/auth', { method: 'DELETE' });
+      } else {
+        const supabase = createSupabaseBrowserClient();
+        await supabase.auth.signOut();
+      }
       setUserEmail(null);
       router.push('/');
       router.refresh();

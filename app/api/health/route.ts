@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isLocalPreviewEnabled } from '@/lib/database/preview-mode';
 import { createSupabaseAnonClient } from '@/lib/database/supabase';
 
 export const runtime = 'nodejs';
@@ -6,6 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const checkedAt = new Date().toISOString();
+  const localPreview = isLocalPreviewEnabled();
+  const geminiConfigured = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
 
   try {
     const supabase = createSupabaseAnonClient();
@@ -20,6 +23,8 @@ export async function GET() {
           ok: false,
           service: 'twiggy-genie',
           database: 'error',
+          local_preview: localPreview,
+          gemini_configured: geminiConfigured,
           message: error.message,
           checked_at: checkedAt,
         },
@@ -30,7 +35,9 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       service: 'twiggy-genie',
-      database: 'connected',
+      database: localPreview ? 'local-preview' : 'connected',
+      local_preview: localPreview,
+      gemini_configured: geminiConfigured,
       sample_restaurant_id: data?.[0]?.id ?? null,
       checked_at: checkedAt,
     });
@@ -40,6 +47,8 @@ export async function GET() {
         ok: false,
         service: 'twiggy-genie',
         database: 'unconfigured',
+        local_preview: false,
+        gemini_configured: geminiConfigured,
         message: err instanceof Error ? err.message : 'Health check failed',
         checked_at: checkedAt,
       },

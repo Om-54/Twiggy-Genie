@@ -16,11 +16,14 @@ import {
   resolveTrustedMcpOrigin,
   summarizeVerifiedToolTrace,
 } from '@/lib/agent/chat-helpers';
+import { createLocalDemoMcpStream } from '@/lib/agent/local-demo-agent';
 import { buildGenieSystemInstructions } from '@/lib/agent/prompts';
 import { resolveRequestAuth } from '@/lib/auth/session';
 import { apiErrorResponse, parseJsonBody } from '@/lib/commerce/http';
+import { loadUserOrderMemory } from '@/lib/commerce/order-memory';
 import { loadOrCreateUserProfile } from '@/lib/commerce/service';
-import { createSupabaseAdminClient } from '@/lib/database/supabase';
+import { isLocalPreviewEnabled } from '@/lib/database/preview-mode';
+import { createSupabaseAdminClient, hasPrivilegedDbAccess } from '@/lib/database/supabase';
 import { CommerceError } from '@/lib/guardrails/errors';
 import { checkRateLimit } from '@/lib/guardrails/rate-limit';
 import { redactSecrets } from '@/lib/guardrails/sanitizer';
@@ -212,7 +215,10 @@ export async function POST(request: Request) {
   };
 
   try {
-    if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    const geminiConfigured = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
+    const localPreviewFallback = !geminiConfigured && isLocalPreviewEnabled();
+
+    if (!geminiConfigured && !localPreviewFallback) {
       return NextResponse.json(
         {
           ok: false,
@@ -230,7 +236,7 @@ export async function POST(request: Request) {
     }
 
     // Per-user rate limit on chat turns to protect Gemini quota and backend resources
-    const adminSupabase = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const adminSupabase = hasPrivilegedDbAccess()
       ? createSupabaseAdminClient()
       : null;
     const rateCheck = await checkRateLimit({
@@ -270,10 +276,12 @@ export async function POST(request: Request) {
       .join('\n');
 
     const profile = await loadOrCreateUserProfile(auth);
+    const orderMemory = await loadUserOrderMemory(auth, profile);
 
     // Ensure conversation ownership and reconstruct verified server-side history
     let conversationId = parsed.data.conversationId ?? null;
     let verifiedMessagesForModel: Array<Omit<UIMessage, 'id'>> = [];
+    const collectedPriorTraces: unknown[] = [];
 
     if (conversationId) {
       const { data: existingConvo } = await auth.supabase
@@ -299,6 +307,9 @@ export async function POST(request: Request) {
           content: string;
           tool_trace: unknown;
         }>) {
+          if (Array.isArray(row.tool_trace)) {
+            collectedPriorTraces.push(...row.tool_trace);
+          }
           if (row.role === 'user' && row.content.trim()) {
             verifiedMessagesForModel.push({
               role: 'user',
@@ -353,6 +364,56 @@ export async function POST(request: Request) {
         : {}),
     };
 
+    if (localPreviewFallback) {
+      const client = await createMCPClient({
+        transport: {
+          type: 'http',
+          url: mcpUrl,
+          headers: mcpHeaders,
+          terminateSessionOnClose: false,
+        },
+        clientName: 'twiggy-genie-local-demo',
+        version: '1.0.0',
+      });
+      clientState.current = client;
+      const mcpTools = await client.tools();
+
+      const localStream = createLocalDemoMcpStream({
+        userText: lastUserText,
+        profile,
+        orderMemory,
+        priorToolTraces: collectedPriorTraces,
+        mcpTools: mcpTools as Record<string, unknown>,
+        supabase: auth.supabase,
+        onComplete: async ({ text, toolTrace }) => {
+          if (!conversationId) return;
+          await auth.supabase.from('messages').insert({
+            conversation_id: conversationId,
+            user_id: auth.user.id,
+            role: 'assistant',
+            content: text,
+            parts: [{ type: 'text', text }],
+            tool_trace: toolTrace,
+            model: 'local-demo-mcp-parser',
+            token_usage: null,
+          });
+          await auth.supabase
+            .from('conversations')
+            .update({ updated_at: new Date().toISOString() })
+            .eq('id', conversationId);
+        },
+        onCleanup: async () => {
+          await client.close().catch(() => {});
+          if (clientState.current === client) clientState.current = null;
+        },
+      });
+
+      return createUIMessageStreamResponse({
+        stream: localStream,
+        headers: conversationId ? { 'X-Conversation-Id': conversationId } : undefined,
+      });
+    }
+
     const primaryModelId = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
     const fallbackModelId = process.env.GEMINI_FALLBACK_MODEL?.trim() || null;
 
@@ -375,7 +436,7 @@ export async function POST(request: Request) {
 
       return startModelTurnWithPrecommitCheck({
         modelId: modelToUse,
-        instructions: buildGenieSystemInstructions(profile),
+        instructions: buildGenieSystemInstructions(profile, new Date(), orderMemory),
         modelMessages,
         mcpTools,
         abortSignal: request.signal,

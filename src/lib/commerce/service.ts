@@ -4,6 +4,7 @@ import type { AuthContext } from '@/lib/auth/session';
 import {
   createSupabaseAdminClient,
   createSupabaseAnonClient,
+  hasPrivilegedDbAccess,
 } from '@/lib/database/supabase';
 import type {
   CartItemRow,
@@ -67,7 +68,7 @@ const DIET_STRICTNESS_RANK: Record<DietaryMode, number> = {
 };
 
 function getPrivilegedDbClient(auth: AuthContext): SupabaseClient {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY ? createSupabaseAdminClient() : auth.supabase;
+  return hasPrivilegedDbAccess() ? createSupabaseAdminClient() : auth.supabase;
 }
 
 function assertDbWriteOk(
@@ -238,7 +239,7 @@ export async function loadOrCreateUserProfile(auth: AuthContext): Promise<Profil
     spice_max: null,
     delivery_lat: null,
     delivery_lng: null,
-    is_eval: Boolean(auth.user.user_metadata?.is_eval),
+    is_eval: false,
   };
 
   const { data: inserted, error: insertErr } = await auth.supabase

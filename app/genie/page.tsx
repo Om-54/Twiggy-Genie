@@ -35,12 +35,14 @@ import {
   SpeakMessageButton,
   VoiceMicButton,
 } from '@/components/genie/VoiceControls';
+import { LiveOrderTrackerCard } from '@/components/orders/LiveOrderTrackerCard';
 import {
   CartSafetyPassportPanel,
   SafetyPassportBadge,
 } from '@/components/safety-passport';
 import { SmartRescuePanel } from '@/components/smart-rescue';
 import { Button, Card, Input } from '@/components/ui/primitives';
+import type { UserOrderMemory } from '@/lib/commerce/order-memory';
 import type {
   CartViewResponse,
   OrderPreviewResponse,
@@ -74,7 +76,9 @@ const SUGGESTED_PROMPTS = [
   'Jain dinner under ₹200 within 15 minutes',
   'Find vegetarian food without peanuts',
   'Recommend highly rated South Indian food',
+  'Order my usual',
   'Track my order',
+  'Find Jain food under ₹100 that arrives within 10 minutes',
   'Order 10 paneer biryanis for the office',
 ] as const;
 
@@ -113,6 +117,9 @@ export default function GenieWorkspacePage() {
   const [inputText, setInputText] = useState('');
   const [busyDishId, setBusyDishId] = useState<string | null>(null);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
+  const [localDemoNoGemini, setLocalDemoNoGemini] = useState(false);
+  const [budgetOverrideCandidate, setBudgetOverrideCandidate] = useState<string | null>(null);
+  const [orderMemory, setOrderMemory] = useState<UserOrderMemory | null>(null);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
@@ -155,6 +162,24 @@ export default function GenieWorkspacePage() {
       .then((res) => res.json())
       .then((json) => {
         if (active && json.ok) setCart(json as CartViewResponse);
+      })
+      .catch(() => {});
+
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((json) => {
+        if (active && json.local_preview && !json.gemini_configured) {
+          setLocalDemoNoGemini(true);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/orders/usual')
+      .then((res) => res.json())
+      .then((json) => {
+        if (active && json.ok) {
+          setOrderMemory(json as UserOrderMemory);
+        }
       })
       .catch(() => {});
 
@@ -261,6 +286,7 @@ export default function GenieWorkspacePage() {
   ) {
     setBusyDishId(dishId);
     setCartNotice(null);
+    setBudgetOverrideCandidate(null);
     try {
       const res = await fetch('/api/cart/items', {
         method: 'POST',
@@ -276,6 +302,9 @@ export default function GenieWorkspacePage() {
       const json = await res.json();
       if (!res.ok || !json.ok) {
         setCartNotice(json.message ?? 'Cart update blocked by Safety Guardrails.');
+        if (json.error_code === 'BUDGET_EXCEEDED') {
+          setBudgetOverrideCandidate(dishId);
+        }
         return;
       }
       setCart(json as CartViewResponse);
@@ -339,6 +368,27 @@ export default function GenieWorkspacePage() {
                   Budget: ≤ ₹{profile.default_budget}
                 </p>
               )}
+            </div>
+          )}
+
+          {orderMemory?.hasHistory && orderMemory.safeUsualDishes[0] && (
+            <div className="mt-3 rounded-xl border border-[#FED7AA] bg-[#FFF0E5]/60 p-3 text-xs">
+              <p className="font-semibold text-[#9A3412]">Your Usual (From Past Orders)</p>
+              <p className="mt-1 font-medium text-[#1C1917]">
+                {orderMemory.safeUsualDishes[0].dishName}
+              </p>
+              <p className="text-[11px] text-[#57534E]">
+                {orderMemory.safeUsualDishes[0].restaurantName} • ₹
+                {orderMemory.safeUsualDishes[0].currentPriceRupees} ({orderMemory.totalOrders} past
+                order{orderMemory.totalOrders > 1 ? 's' : ''})
+              </p>
+              <button
+                type="button"
+                onClick={() => void submitPrompt('Order my usual')}
+                className="mt-2 cursor-pointer text-[11px] font-bold text-[#EA580C] hover:underline"
+              >
+                Repeat My Usual →
+              </button>
             </div>
           )}
 
@@ -410,9 +460,14 @@ export default function GenieWorkspacePage() {
                 History
               </Button>
               <div>
-                <h1 className="flex items-center gap-1.5 font-display text-base font-bold">
+                <h1 className="flex flex-wrap items-center gap-1.5 font-display text-base font-bold">
                   <Sparkles className="h-4 w-4 text-[#EA580C]" />
                   Twiggy Genie AI Agent
+                  {localDemoNoGemini && (
+                    <span className="rounded-full border border-[#FDE68A] bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                      Local Demo Mode — Gemini API not connected
+                    </span>
+                  )}
                 </h1>
                 <p className="text-[11px] text-[#57534E]">
                   Powered by remote Streamable HTTP MCP (<code className="font-mono">/mcp</code>)
@@ -637,25 +692,16 @@ export default function GenieWorkspacePage() {
                           </div>
                         ))}
 
-                      {/* Inline Placed Order Card */}
+                      {/* Inline Placed Order Card with Live SSE Status Push */}
                       {!isUser &&
                         placedOrders.map((ord) => (
-                          <div
+                          <LiveOrderTrackerCard
                             key={ord.id}
-                            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BBF7D0] bg-[#DCFCE7] p-3 text-xs text-[#166534]"
-                          >
-                            <div>
-                              <p className="font-mono font-bold">
-                                {ord.id} • {ord.status}
-                              </p>
-                              <p>
-                                {ord.restaurantName} • ₹{ord.total} (Simulated)
-                              </p>
-                            </div>
-                            <Link href={`/orders/${encodeURIComponent(ord.id)}`}>
-                              <Button size="sm">Track Order →</Button>
-                            </Link>
-                          </div>
+                            orderId={ord.id}
+                            restaurantName={ord.restaurantName}
+                            totalRupees={ord.total}
+                            initialStatus={ord.status}
+                          />
                         ))}
 
                       {!isUser && textParts && (
@@ -744,8 +790,22 @@ export default function GenieWorkspacePage() {
           </div>
 
           {cartNotice && (
-            <div className="mt-3 rounded-xl border border-[#FECDD3] bg-[#FFE4E6] px-3 py-2 text-xs text-[#9F1239]">
-              {cartNotice}
+            <div className="mt-3 space-y-2 rounded-xl border border-[#FECDD3] bg-[#FFE4E6] px-3 py-2 text-xs text-[#9F1239]">
+              <p>{cartNotice}</p>
+              {budgetOverrideCandidate && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    handleCartMutation('add', budgetOverrideCandidate, 1, {
+                      replace_cart: true,
+                      approve_budget_override: true,
+                    })
+                  }
+                >
+                  Approve Budget Override &amp; Add
+                </Button>
+              )}
             </div>
           )}
 

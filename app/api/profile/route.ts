@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/lib/auth/session';
 import { ProfileUpdateSchema } from '@/lib/commerce/validation';
-import { createSupabaseAdminClient } from '@/lib/database/supabase';
+import { createSupabaseAdminClient, hasPrivilegedDbAccess } from '@/lib/database/supabase';
 import { CommerceError } from '@/lib/guardrails/errors';
 import { redactSecrets } from '@/lib/guardrails/sanitizer';
 import type { ProfileRow } from '@/lib/database/types';
@@ -150,7 +150,7 @@ async function handleProfileUpdate(request: Request) {
     }
 
     // Sync cart delivery details, increment cart_version, and invalidate stale order confirmations
-    const writeDb = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const writeDb = hasPrivilegedDbAccess()
       ? createSupabaseAdminClient()
       : auth.supabase;
 
