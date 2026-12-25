@@ -142,13 +142,23 @@ async function main() {
   assert(tools.length === 8, `Expected 8 MCP tools, got ${tools.length}: ${tools.join(', ')}`);
   console.log('3. MCP tool discovery verified:', tools.join(', '));
 
-  // 5. MCP get_menu(R001) + add_to_cart(D0001)
+  // 5. MCP search_restaurants + get_menu(R001) + add_to_cart(D0001) + view_cart
+  const searchRes = await mcpRpc(
+    baseUrl,
+    tokenAJson.token,
+    'tools/call',
+    { name: 'search_restaurants', arguments: { query: 'paneer', max_budget: 500 } },
+    2
+  );
+  const searchSc = (searchRes.payload.result as { isError?: boolean; structuredContent?: { city?: string; topMatchingDishes?: unknown[] } });
+  assert(!searchSc.isError && searchSc.structuredContent?.city === 'Bengaluru', 'search_restaurants failed for Bengaluru');
+
   const menuRes = await mcpRpc(
     baseUrl,
     tokenAJson.token,
     'tools/call',
     { name: 'get_menu', arguments: { restaurant_id: 'R001' } },
-    2
+    3
   );
   const menuSc = (menuRes.payload.result as { structuredContent?: { totalDishes?: number } })
     ?.structuredContent;
@@ -159,18 +169,22 @@ async function main() {
     tokenAJson.token,
     'tools/call',
     { name: 'add_to_cart', arguments: { action: 'add', dish_id: 'D0001', quantity: 1 } },
-    3
+    4
   );
   const addResult = addRes.payload.result as { isError?: boolean; structuredContent?: { totalRupees?: number } };
   assert(!addResult?.isError && addResult?.structuredContent?.totalRupees === 343, 'Failed adding D0001 (₹343)');
 
-  // 6. Preview -> Cart Change Invalidation -> Re-preview -> Place -> Replay Check -> Track -> Cancel
+  const viewRes = await mcpRpc(baseUrl, tokenAJson.token, 'tools/call', { name: 'view_cart', arguments: {} }, 5);
+  const viewSc = (viewRes.payload.result as { structuredContent?: { totalRupees?: number; items?: unknown[] } })?.structuredContent;
+  assert(viewSc?.totalRupees === 343 && Array.isArray(viewSc.items) && viewSc.items.length === 1, 'view_cart mismatch');
+
+  // 6. Preview -> Cart Change Invalidation -> Cross-User Confirmation Rejection -> Re-preview -> Place -> Replay Check -> Track -> Cancel
   const prev1Res = await mcpRpc(
     baseUrl,
     tokenAJson.token,
     'tools/call',
     { name: 'preview_order', arguments: {} },
-    4
+    6
   );
   const conf1 = (prev1Res.payload.result as { structuredContent?: { confirmation_id?: string } })
     ?.structuredContent?.confirmation_id;
@@ -182,29 +196,42 @@ async function main() {
     tokenAJson.token,
     'tools/call',
     { name: 'add_to_cart', arguments: { action: 'set_quantity', dish_id: 'D0001', quantity: 2 } },
-    5
+    7
   );
   const stalePlace = await mcpRpc(
     baseUrl,
     tokenAJson.token,
     'tools/call',
     { name: 'place_order', arguments: { confirmation_id: conf1 } },
-    6
+    8
   );
   const staleSc = (stalePlace.payload.result as { isError?: boolean; structuredContent?: { error_code?: string } });
   assert(staleSc.isError && staleSc.structuredContent?.error_code === 'CART_CHANGED', 'Expected CART_CHANGED after cart mutation');
 
-  // Cross-user preview check: User B cannot use User A's confirmation_id
+  // Cross-user preview check: User B cannot use User A's fresh confirmation_id
   const prev2Res = await mcpRpc(
     baseUrl,
     tokenAJson.token,
     'tools/call',
     { name: 'preview_order', arguments: {} },
-    7
+    9
   );
   const conf2 = (prev2Res.payload.result as { structuredContent?: { confirmation_id?: string } })
     ?.structuredContent?.confirmation_id;
   assert(typeof conf2 === 'string', 'Missing fresh confirmation_id');
+
+  const crossPlace = await mcpRpc(
+    baseUrl,
+    tokenBJson.token,
+    'tools/call',
+    { name: 'place_order', arguments: { confirmation_id: conf2 } },
+    10
+  );
+  assert(
+    (crossPlace.payload.result as { isError?: boolean; structuredContent?: { error_code?: string } })?.structuredContent
+      ?.error_code === 'INVALID_CONFIRMATION',
+    'User B must NOT be allowed to consume User A confirmation_id'
+  );
 
   // Valid place_order
   const placeRes = await mcpRpc(
@@ -212,7 +239,7 @@ async function main() {
     tokenAJson.token,
     'tools/call',
     { name: 'place_order', arguments: { confirmation_id: conf2 } },
-    8
+    11
   );
   const orderId = (placeRes.payload.result as { structuredContent?: { order?: { id?: string } } })
     ?.structuredContent?.order?.id;
@@ -224,7 +251,7 @@ async function main() {
     tokenAJson.token,
     'tools/call',
     { name: 'place_order', arguments: { confirmation_id: conf2 } },
-    9
+    12
   );
   assert((replayRes.payload.result as { isError?: boolean })?.isError === true, 'Replay confirmation should fail');
 
@@ -234,7 +261,7 @@ async function main() {
     tokenBJson.token,
     'tools/call',
     { name: 'track_order', arguments: { order_id: orderId } },
-    10
+    13
   );
   assert(
     (crossTrack.payload.result as { structuredContent?: { error_code?: string } })?.structuredContent
@@ -243,19 +270,32 @@ async function main() {
   );
 
   // Track and Cancel User A's order
+  const trackRes = await mcpRpc(
+    baseUrl,
+    tokenAJson.token,
+    'tools/call',
+    { name: 'track_order', arguments: { order_id: orderId } },
+    14
+  );
+  assert(
+    (trackRes.payload.result as { structuredContent?: { effectiveStatus?: string } })?.structuredContent
+      ?.effectiveStatus === 'PLACED',
+    'Expected PLACED status on track_order'
+  );
+
   const cancelRes = await mcpRpc(
     baseUrl,
     tokenAJson.token,
     'tools/call',
     { name: 'cancel_order', arguments: { order_id: orderId, reason: 'Smoke test cancel' } },
-    11
+    15
   );
   assert(
     (cancelRes.payload.result as { structuredContent?: { effectiveStatus?: string } })?.structuredContent
       ?.effectiveStatus === 'CANCELLED',
     'Expected CANCELLED status'
   );
-  console.log('4. Full MCP order lifecycle, confirmation security, and user isolation verified.');
+  console.log('4. All 8 MCP tools, confirmation security, and user isolation verified.');
 
   // 7. Streaming AI + Multi-step MCP tool call test via /api/chat
   const chatRes = await fetch(`${baseUrl}/api/chat`, {
