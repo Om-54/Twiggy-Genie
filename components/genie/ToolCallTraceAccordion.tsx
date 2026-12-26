@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Terminal, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Terminal,
+} from 'lucide-react';
 
 export interface ToolTracePart {
   toolCallId?: string;
@@ -11,6 +17,17 @@ export interface ToolTracePart {
   output?: unknown;
   errorText?: string;
 }
+
+const TOOL_LABELS: Record<string, string> = {
+  search_restaurants: 'Searched safe kitchens & dishes',
+  get_menu: 'Checked restaurant menu',
+  add_to_cart: 'Updated cart with safety check',
+  view_cart: 'Loaded live cart receipt',
+  preview_order: 'Prepared order confirmation',
+  place_order: 'Submitted verified simulated order',
+  track_order: 'Checked delivery timeline',
+  cancel_order: 'Processed order cancellation',
+};
 
 function summarizeOutput(output: unknown): string {
   if (!output || typeof output !== 'object') {
@@ -26,19 +43,19 @@ function summarizeOutput(output: unknown): string {
     return `${sc.error_code}: ${String(sc.message ?? 'Blocked')}`;
   }
   if (sc.status === 'SECOND_CONFIRMATION_REQUIRED') {
-    return `Stage-2 confirmation required (₹${String(sc.total_rupees ?? '')} > ₹2,000)`;
+    return `High-value extra confirmation requested (₹${String(sc.total_rupees ?? '')} > ₹2,000)`;
   }
   if (Array.isArray(sc.restaurants)) {
-    const rescue = sc.smartRescue ? ' • Smart Rescue triggered' : '';
-    return `${sc.restaurants.length} restaurant(s), ${
+    const rescue = sc.smartRescue ? ' • Smart Rescue activated' : '';
+    return `${sc.restaurants.length} kitchen(s), ${
       Array.isArray(sc.topMatchingDishes) ? sc.topMatchingDishes.length : 0
-    } dish match(es)${rescue}`;
+    } safe dish match(es)${rescue}`;
   }
   if (Array.isArray(sc.dishes)) {
     return `Menu loaded (${sc.dishes.length} dishes, ${String(sc.compatibleDishesCount ?? 0)} compatible)`;
   }
   if (typeof sc.confirmation_id === 'string') {
-    return `Preview ready • ₹${String(sc.total_rupees ?? 0)} • confirmation_id issued`;
+    return `Preview ready • ₹${String(sc.total_rupees ?? 0)} • Confirmation issued`;
   }
   if (sc.order && typeof sc.order === 'object') {
     const order = sc.order as Record<string, unknown>;
@@ -59,16 +76,18 @@ export function ToolCallTraceAccordion({
   if (parts.length === 0) return null;
 
   return (
-    <div className="mb-2.5 rounded-xl border border-[#E7E0D6] bg-[#F7F3EC] text-xs">
+    <div className="mb-3 rounded-xl border border-[#E5DFD5] bg-[#FAF8F4] text-xs">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left font-medium text-[#57534E] hover:text-[#1C1917]"
+        className="flex min-h-[36px] w-full cursor-pointer items-center justify-between px-3 py-1.5 text-left font-semibold text-[#555952] transition hover:text-[#20251F]"
       >
-        <span className="flex items-center gap-1.5">
-          <Terminal className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
-          <span>MCP Tool Trace ({parts.length} call{parts.length > 1 ? 's' : ''})</span>
+        <span className="flex items-center gap-2">
+          <Terminal className="h-3.5 w-3.5 text-[#214E3A]" aria-hidden="true" />
+          <span>
+            Verified {parts.length} backend check{parts.length > 1 ? 's' : ''} (MCP Tool Trace)
+          </span>
         </span>
         {open ? (
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -78,7 +97,7 @@ export function ToolCallTraceAccordion({
       </button>
 
       {open && (
-        <div className="space-y-2 border-t border-[#E7E0D6] px-3 py-2.5">
+        <div className="space-y-2 border-t border-[#E5DFD5] px-3 py-2.5">
           {parts.map((part, idx) => {
             const isError =
               part.state === 'output-error' ||
@@ -91,33 +110,40 @@ export function ToolCallTraceAccordion({
             return (
               <div
                 key={part.toolCallId ?? `${part.toolName}-${idx}`}
-                className="rounded-lg border border-[#E7E0D6] bg-white p-2.5"
+                className="rounded-lg border border-[#E5DFD5] bg-white p-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-[#1C1917]">
-                    {idx + 1}. {part.toolName}
-                  </span>
+                  <div>
+                    <span className="font-semibold text-[#20251F]">
+                      {idx + 1}. {TOOL_LABELS[part.toolName] ?? part.toolName}
+                    </span>
+                    <span className="ml-2 font-mono text-[10px] text-[#555952]">
+                      ({part.toolName})
+                    </span>
+                  </div>
                   <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                      isError ? 'text-[#9F1239]' : 'text-[#166534]'
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      isError
+                        ? 'bg-[#FFE4E6] text-[#9F1239]'
+                        : 'bg-[#E9F5EE] text-[#214E3A]'
                     }`}
                   >
                     {isError ? (
-                      <AlertCircle className="h-3 w-3" />
+                      <AlertCircle className="h-3 w-3" aria-hidden="true" />
                     ) : (
-                      <CheckCircle2 className="h-3 w-3" />
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     )}
                     {isError ? 'Blocked / Error' : 'Verified'}
                   </span>
                 </div>
 
                 {part.input !== undefined && (
-                  <pre className="mt-1 overflow-x-auto rounded bg-[#F7F3EC] p-1.5 font-mono text-[11px] text-[#57534E]">
+                  <pre className="mt-1.5 overflow-x-auto rounded bg-[#FAF8F4] p-1.5 font-mono text-[11px] text-[#555952]">
                     {JSON.stringify(part.input)}
                   </pre>
                 )}
 
-                <p className="mt-1 text-[11px] text-[#1C1917]">
+                <p className="mt-1.5 text-[11px] text-[#20251F]">
                   {part.errorText ? part.errorText : summarizeOutput(part.output)}
                 </p>
               </div>

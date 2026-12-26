@@ -28,19 +28,19 @@ const STATUS_META: Record<
 > = {
   pass: {
     label: 'PASS',
-    pillClass: 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]',
+    pillClass: 'bg-[#E9F5EE] text-[#214E3A] border-[#214E3A]/20',
   },
   warn: {
-    label: 'WARN',
-    pillClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+    label: 'REVIEW',
+    pillClass: 'bg-[#F3B64C]/25 text-[#20251F] border-[#F3B64C]',
   },
   fail: {
-    label: 'FAIL',
+    label: 'BLOCKED',
     pillClass: 'bg-[#FFE4E6] text-[#9F1239] border-[#FECDD3]',
   },
   unknown: {
     label: 'UNKNOWN',
-    pillClass: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
+    pillClass: 'bg-[#EFEAE0] text-[#20251F] border-[#D8D0C3]',
   },
 };
 
@@ -234,8 +234,8 @@ export function CartSafetyPassportPanel({
               className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-border"
             >
               <div
-                className={`h-full rounded-full transition-all ${
-                  isOverBudget ? 'bg-[#F59E0B]' : 'bg-[#16A34A]'
+                className={`h-full rounded-full transition-all duration-300 ${
+                  isOverBudget ? 'bg-[#F3B64C]' : 'bg-[#214E3A]'
                 }`}
                 style={{ width: `${budgetRatio}%` }}
               />

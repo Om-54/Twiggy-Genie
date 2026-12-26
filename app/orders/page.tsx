@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, ClipboardList, RotateCcw, ShieldAlert } from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
-import { Button, Card, StatusPill } from '@/components/ui/primitives';
+import { Button, buttonVariants, Card, SkeletonCard, StatusPill } from '@/components/ui/primitives';
+import { formatOrderStatusLabel } from '@/lib/commerce/formatters';
 import type { OrderRow, OrderStatus } from '@/lib/database/types';
 
 function statusTone(status: OrderStatus): 'pass' | 'warn' | 'fail' | 'accent' {
@@ -60,7 +61,7 @@ export default function OrdersHistoryPage() {
         const addJson = await addRes.json();
         if (!addRes.ok || !addJson.ok) {
           setReorderStatus(
-            `Reorder blocked by Safety Passport: ${addJson.message ?? 'Item no longer matches your current safety profile or restaurant availability.'}`
+            `Reorder blocked by Safety Passport: ${addJson.message ?? 'Item no longer matches your current safety profile or kitchen availability.'}`
           );
           return;
         }
@@ -75,77 +76,85 @@ export default function OrdersHistoryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFFBF5]">
+    <div className="min-h-screen bg-[#FAF8F4]">
       <AppHeader />
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-[#1C1917]">
-              Previous Simulated Orders
+            <h1 className="font-display text-2xl font-extrabold text-[#20251F] sm:text-3xl">
+              Your Simulated Orders
             </h1>
-            <p className="text-sm text-[#57534E]">
-              Every order retains its immutable Safety Passport snapshot. Reorders always re-validate against your current profile.
+            <p className="mt-0.5 text-sm text-[#555952]">
+              Every order stores its verified Safety Passport snapshot. Reordering always checks your latest safety settings.
             </p>
           </div>
-          <Link href="/genie">
-            <Button>New Genie Order</Button>
+          <Link href="/genie" className={buttonVariants({ variant: 'primary', size: 'md' })}>
+            New Genie Order
           </Link>
         </div>
 
         {reorderStatus && (
           <div
             role="alert"
-            className="mb-5 flex items-center gap-2 rounded-2xl border border-[#FECDD3] bg-[#FFE4E6] px-4 py-3 text-xs font-medium text-[#9F1239]"
+            className="mb-5 flex items-center gap-2 rounded-2xl border border-[#FECDD3] bg-[#FFE4E6] px-4 py-3 text-xs font-semibold text-[#9F1239]"
           >
-            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
             {reorderStatus}
           </div>
         )}
 
         {loading ? (
-          <Card className="p-8 text-center text-sm text-[#57534E]">Loading orders...</Card>
+          <div className="space-y-4">
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
         ) : orders.length === 0 ? (
           <Card className="p-10 text-center">
-            <ClipboardList className="mx-auto h-8 w-8 text-[#EA580C]" />
-            <h2 className="mt-3 font-display text-lg font-bold">No simulated orders yet</h2>
-            <p className="mt-1 text-sm text-[#57534E]">
-              Ask Twiggy Genie for recommendations or browse restaurants to place your first verified order.
+            <ClipboardList className="mx-auto h-9 w-9 text-[#E85D2A]" aria-hidden="true" />
+            <h2 className="mt-3 font-display text-lg font-bold text-[#20251F]">
+              No simulated orders yet
+            </h2>
+            <p className="mt-1 text-sm text-[#555952]">
+              Ask Genie for safe recommendations or explore 120 kitchens across India.
             </p>
             <div className="mt-5 flex justify-center gap-3">
-              <Link href="/genie">
-                <Button>Open Genie AI</Button>
+              <Link href="/genie" className={buttonVariants({ variant: 'primary', size: 'md' })}>
+                Open Genie AI
               </Link>
-              <Link href="/restaurants">
-                <Button variant="outline">Explore Restaurants</Button>
+              <Link href="/restaurants" className={buttonVariants({ variant: 'outline', size: 'md' })}>
+                Explore Kitchens
               </Link>
             </div>
           </Card>
         ) : (
           <div className="space-y-4">
             {orders.map((order) => (
-              <Card key={order.id} className="p-5">
+              <Card key={order.id} className="p-5 transition hover:border-[#D8D0C3]">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-[#1C1917]">
+                      <span className="font-mono text-sm font-bold text-[#20251F]">
                         {order.id}
                       </span>
-                      <StatusPill tone={statusTone(order.status)}>{order.status}</StatusPill>
+                      <StatusPill tone={statusTone(order.status)}>
+                        {formatOrderStatusLabel(order.status)}
+                      </StatusPill>
                       <StatusPill tone="unknown">Simulated</StatusPill>
                     </div>
-                    <h2 className="mt-1 font-display text-lg font-bold">
+                    <h2 className="mt-1.5 font-display text-lg font-bold text-[#20251F]">
                       {order.restaurant_name}{' '}
-                      <span className="font-mono text-xs font-normal text-[#57534E]">
+                      <span className="font-mono text-xs font-normal text-[#555952]">
                         ({order.restaurant_id} • {order.delivery_city})
                       </span>
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#57534E]">
-                      Placed {new Date(order.placed_at).toLocaleString()} • ETA {order.eta_minutes} min
+                    <p className="mt-0.5 text-xs text-[#555952]">
+                      Placed {new Date(order.placed_at).toLocaleString()} • ETA{' '}
+                      {order.eta_minutes} min
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono text-lg font-extrabold text-[#1C1917]">
+                    <span className="font-mono text-lg font-extrabold tabular-nums text-[#20251F]">
                       ₹{order.total_rupees}
                     </span>
                     <Button
@@ -154,14 +163,15 @@ export default function OrdersHistoryPage() {
                       disabled={reorderingId === order.id}
                       onClick={() => handleSafeReorder(order.id)}
                     >
-                      <RotateCcw className="h-3.5 w-3.5" />
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       {reorderingId === order.id ? 'Checking safety...' : 'Safe Reorder'}
                     </Button>
-                    <Link href={`/orders/${encodeURIComponent(order.id)}`}>
-                      <Button size="sm">
-                        Track
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Button>
+                    <Link
+                      href={`/orders/${encodeURIComponent(order.id)}`}
+                      className={buttonVariants({ variant: 'primary', size: 'sm' })}
+                    >
+                      Track
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
                 </div>

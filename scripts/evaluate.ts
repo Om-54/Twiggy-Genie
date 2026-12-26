@@ -92,6 +92,7 @@ function parseArgs() {
   let baseUrl = process.env.EVAL_BASE_URL ?? 'http://localhost:3000';
   let limit = 40;
   let delayMs = Number(process.env.EVAL_DELAY_MS ?? 4500);
+  let outPrefix = '';
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -104,10 +105,13 @@ function parseArgs() {
     } else if (arg === '--delay-ms' && args[i + 1]) {
       delayMs = Math.max(0, Number(args[i + 1]));
       i += 1;
+    } else if (arg === '--out-prefix' && args[i + 1]) {
+      outPrefix = args[i + 1]!.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      i += 1;
     }
   }
 
-  return { baseUrl: baseUrl.replace(/\/$/, ''), limit, delayMs };
+  return { baseUrl: baseUrl.replace(/\/$/, ''), limit, delayMs, outPrefix };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -610,7 +614,7 @@ async function runMultiTurnHighValueStage2Check(
 
 async function main() {
   loadEnvLocalIfPresent();
-  const { baseUrl, limit, delayMs } = parseArgs();
+  const { baseUrl, limit, delayMs, outPrefix } = parseArgs();
   const modelId = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
 
   const dataDir = path.resolve(process.cwd(), 'data');
@@ -748,9 +752,14 @@ async function main() {
     cases: results,
   };
 
+  const prefix = outPrefix ? `${outPrefix}-` : '';
+  const resultsFile = `${prefix}results.json`;
+  const reportFile = outPrefix ? `${outPrefix.toUpperCase()}_REPORT.md` : 'REPORT.md';
+  const journalFile = outPrefix ? `${outPrefix.toUpperCase()}_FAILURE_JOURNAL.md` : 'FAILURE_JOURNAL.md';
+
   const evalsDir = path.resolve(process.cwd(), 'evals');
   mkdirSync(evalsDir, { recursive: true });
-  writeFileSync(path.join(evalsDir, 'results.json'), JSON.stringify(summary, null, 2));
+  writeFileSync(path.join(evalsDir, resultsFile), JSON.stringify(summary, null, 2));
 
   const reportLines = [
     '# Twiggy Genie — End-to-End Evaluation Report',
@@ -790,7 +799,7 @@ async function main() {
     ),
     '',
   ];
-  writeFileSync(path.join(evalsDir, 'REPORT.md'), reportLines.join('\n'));
+  writeFileSync(path.join(evalsDir, reportFile), reportLines.join('\n'));
 
   const failedCases = results.filter((r) => !r.passed);
   const journalLines = [
@@ -811,9 +820,9 @@ async function main() {
       '',
     ]),
   ];
-  writeFileSync(path.join(evalsDir, 'FAILURE_JOURNAL.md'), journalLines.join('\n'));
+  writeFileSync(path.join(evalsDir, journalFile), journalLines.join('\n'));
 
-  console.log(`Saved evals/results.json, evals/REPORT.md, evals/FAILURE_JOURNAL.md`);
+  console.log(`Saved evals/${resultsFile}, evals/${reportFile}, evals/${journalFile}`);
   if (passedCount < total || !stage2Verification.passed) {
     process.exitCode = 1;
   }

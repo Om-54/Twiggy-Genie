@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ShieldCheck, Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { Button, Card, Input, Select, StatusPill } from '@/components/ui/primitives';
+import { formatAllergenLabel, formatDietLabel } from '@/lib/commerce/formatters';
 import { createSupabaseBrowserClient } from '@/lib/database/supabase-browser';
 import { CITIES, DIETARY_MODES, type CityName, type DietaryMode } from '@/lib/database/types';
 
@@ -151,20 +152,19 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFFBF5]">
+    <div className="min-h-screen bg-[#FAF8F4]">
       <AppHeader />
-      <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+      <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
         <Card className="p-7">
-          <StatusPill tone="accent">
-            <Sparkles className="h-3 w-3" />
+          <StatusPill tone="pass">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
             Create Your Safety Profile
           </StatusPill>
-          <h1 className="mt-3 font-display text-2xl font-extrabold text-[#1C1917]">
+          <h1 className="mt-3 font-display text-2xl font-extrabold text-[#20251F]">
             Create your Twiggy Genie account
           </h1>
-          <p className="mt-1 text-sm text-[#57534E]">
-            Set your home city, diet, and allergens upfront so every Genie recommendation carries
-            a deterministic Safety Passport from turn one.
+          <p className="mt-1 text-sm text-[#555952]">
+            Set your city, dietary rule, and allergies once so every recommendation checks your safety automatically.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -248,7 +248,7 @@ export default function SignupPage() {
               </div>
 
               <div>
-                <label htmlFor="signup-diet" className="mb-1.5 block text-xs font-semibold">
+                <label htmlFor="signup-diet" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                   Dietary Preference
                 </label>
                 <Select
@@ -258,13 +258,7 @@ export default function SignupPage() {
                 >
                   {DIETARY_MODES.map((d) => (
                     <option key={d} value={d}>
-                      {d === 'veg'
-                        ? 'Vegetarian (veg)'
-                        : d === 'jain'
-                          ? 'Jain (jain)'
-                          : d === 'eggetarian'
-                            ? 'Eggetarian (eggetarian)'
-                            : 'Non-vegetarian (nonveg)'}
+                      {formatDietLabel(d)} ({d})
                     </option>
                   ))}
                 </Select>
@@ -272,7 +266,7 @@ export default function SignupPage() {
             </div>
 
             <div>
-              <span className="mb-2 block text-xs font-semibold text-[#1C1917]">
+              <span className="mb-2 block text-xs font-bold text-[#20251F]">
                 Allergens to exclude
               </span>
               <div className="flex flex-wrap gap-2">
@@ -282,14 +276,16 @@ export default function SignupPage() {
                     <button
                       key={tag}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => toggleAllergen(tag)}
-                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition ${
+                      className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 py-1 text-xs font-bold transition ${
                         selected
                           ? 'border-[#9F1239] bg-[#FFE4E6] text-[#9F1239]'
-                          : 'border-[#E7E0D6] bg-[#F7F3EC] text-[#57534E] hover:border-[#EA580C]'
+                          : 'border-[#E5DFD5] bg-[#FAF8F4] text-[#555952] hover:border-[#20251F]'
                       }`}
                     >
-                      {tag}
+                      {formatAllergenLabel(tag)}
+                      {selected ? ' ✓' : ''}
                     </button>
                   );
                 })}
@@ -299,7 +295,7 @@ export default function SignupPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#FECDD3] bg-[#FFE4E6] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]"
+                className="rounded-xl border border-[#FECDD3] bg-[#FFE4E6] px-3.5 py-2.5 text-xs font-semibold text-[#9F1239]"
               >
                 {error}
               </div>
@@ -308,26 +304,26 @@ export default function SignupPage() {
             {info && (
               <div
                 role="status"
-                className="rounded-xl border border-[#BBF7D0] bg-[#DCFCE7] px-3.5 py-2.5 text-xs font-medium text-[#166534]"
+                className="rounded-xl border border-[#214E3A]/20 bg-[#E9F5EE] px-3.5 py-2.5 text-xs font-semibold text-[#214E3A]"
               >
                 {info}
               </div>
             )}
 
             <Button type="submit" className="w-full" size="lg" disabled={loading}>
-              <ShieldCheck className="h-4 w-4" />
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               {loading ? 'Creating account...' : 'Create Account & Open Genie'}
             </Button>
           </form>
 
-          <p className="mt-6 text-center text-xs text-[#57534E]">
+          <p className="mt-6 text-center text-xs text-[#555952]">
             Already registered?{' '}
-            <Link href="/login" className="font-semibold text-[#EA580C] hover:underline">
+            <Link href="/login" className="font-bold text-[#B84014] hover:underline">
               Sign in here
             </Link>
           </p>
         </Card>
-      </div>
+      </main>
     </div>
   );
 }

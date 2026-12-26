@@ -1,16 +1,25 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Minus, Plus, ShoppingBag, Store, Trash2 } from 'lucide-react';
-import { AppHeader } from '@/components/nav/AppHeader';
 import {
-  CartSafetyPassportPanel,
-  SafetyPassportBadge,
-} from '@/components/safety-passport';
+  AlertTriangle,
+  ArrowRight,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { AppHeader } from '@/components/nav/AppHeader';
+import { CartSafetyPassportPanel } from '@/components/safety-passport';
 import { SmartRescuePanel } from '@/components/smart-rescue';
-import { Button, Card, StatusPill } from '@/components/ui/primitives';
+import { DietaryMark } from '@/components/ui/DietaryMark';
+import { UndoToast } from '@/components/ui/UndoToast';
+import { Button, buttonVariants, Card, SkeletonCard } from '@/components/ui/primitives';
+import { resolveFoodPhoto } from '@/lib/commerce/food-images';
 import type { CartViewResponse } from '@/lib/commerce/types';
 
 export default function CartPage() {
@@ -18,11 +27,17 @@ export default function CartPage() {
   const [cart, setCart] = useState<CartViewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [needsBudgetApproval, setNeedsBudgetApproval] = useState<{
+  const [error, setError] = useState<string | null>(null);
+  const [pendingBudgetQty, setPendingBudgetQty] = useState<{
     dishId: string;
     quantity: number;
   } | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    dishId: string;
+    dishName: string;
+    quantity: number;
+  } | null>(null);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
   const loadCart = useCallback(async () => {
     setLoading(true);
@@ -31,7 +46,12 @@ export default function CartPage() {
       const json = await res.json();
       if (res.ok && json.ok) {
         setCart(json as CartViewResponse);
+        setError(null);
+      } else {
+        setError(json.message ?? 'Could not load cart.');
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to fetch cart.');
     } finally {
       setLoading(false);
     }
@@ -42,8 +62,17 @@ export default function CartPage() {
     fetch('/api/cart')
       .then((res) => res.json())
       .then((json) => {
-        if (active && json.ok) {
+        if (!active) return;
+        if (json.ok) {
           setCart(json as CartViewResponse);
+          setError(null);
+        } else {
+          setError(json.message ?? 'Could not load cart.');
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Unable to fetch cart.');
         }
       })
       .finally(() => {
@@ -56,81 +85,167 @@ export default function CartPage() {
 
   async function updateQuantity(
     dishId: string,
-    quantity: number,
-    approveBudgetOverride = false
+    nextQty: number,
+    options?: {
+      approveBudget?: boolean;
+      dishName?: string;
+      previousQty?: number;
+      skipUndo?: boolean;
+    }
   ) {
     setBusyId(dishId);
-    setFeedback(null);
-    setNeedsBudgetApproval(null);
+    setError(null);
+    setPendingBudgetQty(null);
     try {
-      const res = await fetch(`/api/cart/items/${encodeURIComponent(dishId)}`, {
-        method: quantity === 0 ? 'DELETE' : 'PATCH',
+      const res = await fetch('/api/cart/items', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:
-          quantity === 0
-            ? undefined
-            : JSON.stringify({
-                quantity,
-                approve_budget_override: approveBudgetOverride,
-              }),
+        body: JSON.stringify({
+          action: nextQty <= 0 ? 'remove' : 'set_quantity',
+          dish_id: dishId,
+          quantity: Math.max(0, nextQty),
+          approve_budget_override: options?.approveBudget ?? false,
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        setFeedback(json.message ?? 'Could not update quantity.');
+        setError(json.message ?? 'Unable to update cart.');
         if (json.error_code === 'BUDGET_EXCEEDED') {
-          setNeedsBudgetApproval({ dishId, quantity });
+          setPendingBudgetQty({ dishId, quantity: Math.max(1, nextQty) });
         }
         return;
       }
       setCart(json as CartViewResponse);
+      if (
+        nextQty <= 0 &&
+        !options?.skipUndo &&
+        options?.previousQty &&
+        options.previousQty > 0
+      ) {
+        setUndoToast({
+          dishId,
+          dishName: options.dishName ?? dishId,
+          quantity: options.previousQty,
+        });
+      }
     } finally {
       setBusyId(null);
     }
   }
 
-  return (
-    <div className="min-h-screen bg-[#FFFBF5]">
-      <AppHeader cartCount={cart?.items.reduce((s, i) => s + i.quantity, 0) ?? 0} />
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <h1 className="mb-6 font-display text-2xl font-extrabold text-[#1C1917]">
-          Live Cart & Safety Receipt
-        </h1>
+  async function handleUndoRemove() {
+    if (!undoToast) return;
+    const restore = undoToast;
+    setUndoToast(null);
+    setBusyId(restore.dishId);
+    setError(null);
+    try {
+      const res = await fetch('/api/cart/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add',
+          dish_id: restore.dishId,
+          quantity: restore.quantity,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        setCart(json as CartViewResponse);
+      } else {
+        setError(json.message ?? 'Could not restore item.');
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
 
-        {feedback && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#FECDD3] bg-[#FFE4E6] px-4 py-3 text-xs font-medium text-[#9F1239]">
-            <span>{feedback}</span>
-            {needsBudgetApproval && (
-              <Button
-                size="sm"
-                onClick={() =>
-                  updateQuantity(
-                    needsBudgetApproval.dishId,
-                    needsBudgetApproval.quantity,
-                    true
-                  )
-                }
+  const totalItems =
+    cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F4]">
+      <AppHeader cartCountOverride={cart ? totalItems : undefined} />
+      <main className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-extrabold text-[#20251F] sm:text-3xl">
+              Your Cart &amp; Safety Receipt
+            </h1>
+            <p className="mt-0.5 text-sm text-[#555952]">
+              Every price, diet check, allergen check, and estimated ETA updates live with zero hidden fees.
+            </p>
+          </div>
+          {cart?.restaurant && (
+            <Link
+              href={`/restaurants/${cart.restaurant.id}`}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              + Add more from {cart.restaurant.name}
+            </Link>
+          )}
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FECDD3] bg-[#FFE4E6] px-4 py-3 text-xs font-semibold text-[#9F1239]"
+          >
+            <span>{error}</span>
+            <div className="flex flex-wrap gap-2">
+              {pendingBudgetQty && (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    updateQuantity(pendingBudgetQty.dishId, pendingBudgetQty.quantity, {
+                      approveBudget: true,
+                    })
+                  }
+                >
+                  Approve Budget Increase
+                </Button>
+              )}
+              <Link
+                href="/profile"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
-                Approve Budget Increase
-              </Button>
-            )}
+                Adjust Profile Budget
+              </Link>
+            </div>
           </div>
         )}
 
         {loading ? (
-          <Card className="p-8 text-center text-sm text-[#57534E]">Loading cart...</Card>
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-7 space-y-4">
+              <SkeletonCard />
+            </div>
+            <div className="lg:col-span-5">
+              <SkeletonCard />
+            </div>
+          </div>
         ) : !cart || cart.items.length === 0 ? (
           <Card className="p-10 text-center">
-            <ShoppingBag className="mx-auto h-9 w-9 text-[#EA580C]" />
-            <h2 className="mt-3 font-display text-lg font-bold">Your cart is empty</h2>
-            <p className="mt-1 text-sm text-[#57534E]">
-              Ask Genie AI or browse restaurants to add safety-verified dishes.
+            <ShoppingBag className="mx-auto h-10 w-10 text-[#E85D2A]" aria-hidden="true" />
+            <h2 className="mt-3 font-display text-lg font-bold text-[#20251F]">
+              Your cart is empty
+            </h2>
+            <p className="mt-1 text-sm text-[#555952]">
+              Ask Genie to recommend safe dishes or explore all 120 verified kitchens.
             </p>
-            <div className="mt-5 flex justify-center gap-3">
-              <Link href="/genie">
-                <Button>Open Genie AI</Button>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/genie"
+                className={buttonVariants({ variant: 'forest', size: 'md' })}
+              >
+                <Sparkles className="h-4 w-4 text-[#F3B64C]" aria-hidden="true" />
+                Order with Genie
               </Link>
-              <Link href="/restaurants">
-                <Button variant="outline">Browse Restaurants</Button>
+              <Link
+                href="/restaurants"
+                className={buttonVariants({ variant: 'outline', size: 'md' })}
+              >
+                Browse Kitchens
               </Link>
             </div>
           </Card>
@@ -138,112 +253,199 @@ export default function CartPage() {
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
               {cart.restaurant && (
-                <Card className="flex items-center justify-between p-4">
-                  <div className="flex items-center gap-2.5">
-                    <Store className="h-5 w-5 text-[#EA580C]" />
+                <Card className="p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-display text-base font-bold">
+                      <p className="font-display text-base font-bold text-[#20251F]">
                         {cart.restaurant.name}{' '}
-                        <span className="font-mono text-xs font-normal text-[#57534E]">
+                        <span className="font-mono text-xs font-normal text-[#555952]">
                           ({cart.restaurant.id})
                         </span>
                       </p>
-                      <p className="text-xs text-[#57534E]">
-                        Single-kitchen cart lock active • Cart v{cart.cartVersion}
+                      <p className="text-xs text-[#555952]">
+                        {cart.restaurant.cuisine} • {cart.restaurant.city} • Delivering to{' '}
+                        {cart.deliveryAddress}
                       </p>
                     </div>
+                    <span className="rounded-full bg-[#E9F5EE] px-2.5 py-0.5 text-xs font-bold text-[#214E3A]">
+                      {cart.restaurant.is_open ? 'Open Now' : 'Closed'}
+                    </span>
                   </div>
-                  <StatusPill tone={cart.restaurant.is_open ? 'pass' : 'fail'}>
-                    {cart.restaurant.is_open ? 'Open' : 'Closed'}
-                  </StatusPill>
                 </Card>
               )}
 
-              {cart.items.map((item) => (
-                <Card key={item.cartItemId} className="p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="font-display text-base font-bold">
-                        {item.dish.name}
-                      </p>
-                      <p className="font-mono text-xs text-[#57534E]">
-                        {item.dish.id} • ₹{item.unitPriceRupees} each
-                      </p>
-                    </div>
+              {cart.items.map((item, idx) => {
+                const photo = resolveFoodPhoto({
+                  dishName: item.dish.name,
+                  cuisine: cart.restaurant?.cuisine,
+                  vegType: item.dish.veg_type,
+                  seedIndex: idx,
+                });
 
-                    <div className="flex items-center gap-3">
-                      <div className="inline-flex items-center rounded-xl border border-[#E7E0D6] bg-[#F7F3EC]">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${item.dish.name}`}
-                          disabled={busyId === item.dish.id}
-                          onClick={() => updateQuantity(item.dish.id, item.quantity - 1)}
-                          className="cursor-pointer p-2 hover:text-[#EA580C]"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="px-2.5 font-mono text-sm font-bold tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`Increase ${item.dish.name}`}
-                          disabled={busyId === item.dish.id}
-                          onClick={() => updateQuantity(item.dish.id, item.quantity + 1)}
-                          className="cursor-pointer p-2 hover:text-[#EA580C]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
+                return (
+                  <Card
+                    key={item.cartItemId}
+                    onTouchStart={(e) => {
+                      setTouchStartX(e.touches[0]?.clientX ?? null);
+                    }}
+                    onTouchEnd={(e) => {
+                      if (touchStartX === null) return;
+                      const endX = e.changedTouches[0]?.clientX ?? touchStartX;
+                      if (touchStartX - endX > 85 && busyId !== item.dish.id) {
+                        void updateQuantity(item.dish.id, 0, {
+                          dishName: item.dish.name,
+                          previousQty: item.quantity,
+                        });
+                      }
+                      setTouchStartX(null);
+                    }}
+                    className="p-4 transition hover:border-[#D8D0C3]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E5DFD5] bg-[#EFEAE0]">
+                          <Image
+                            src={photo.src}
+                            alt={photo.alt}
+                            fill
+                            sizes="80px"
+                            className="object-cover"
+                          />
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <DietaryMark
+                              vegType={item.dish.veg_type}
+                              jainFriendly={item.dish.jain_friendly}
+                            />
+                            <h2 className="truncate font-display text-base font-bold text-[#20251F]">
+                              {item.dish.name}
+                            </h2>
+                          </div>
+                          <p className="mt-0.5 font-mono text-xs text-[#555952] tabular-nums">
+                            {item.dish.id} • ₹{item.unitPriceRupees} each
+                          </p>
+                        </div>
                       </div>
 
-                      <span className="min-w-[60px] text-right font-mono text-sm font-bold">
-                        ₹{item.lineTotalRupees}
-                      </span>
+                      {/* Accessible >=44x44 touch controls */}
+                      <div className="flex items-center gap-2.5">
+                        <div className="inline-flex items-center rounded-xl border border-[#E5DFD5] bg-[#FAF8F4]">
+                          <button
+                            type="button"
+                            aria-label={`Decrease ${item.dish.name}`}
+                            disabled={busyId === item.dish.id}
+                            onClick={() =>
+                              updateQuantity(item.dish.id, item.quantity - 1, {
+                                dishName: item.dish.name,
+                                previousQty: item.quantity,
+                              })
+                            }
+                            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center text-[#20251F] hover:text-[#E85D2A] disabled:opacity-50"
+                          >
+                            <Minus className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <span className="min-w-[28px] text-center font-mono text-sm font-bold tabular-nums">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Increase ${item.dish.name}`}
+                            disabled={busyId === item.dish.id}
+                            onClick={() =>
+                              updateQuantity(item.dish.id, item.quantity + 1, {
+                                dishName: item.dish.name,
+                              })
+                            }
+                            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center text-[#20251F] hover:text-[#E85D2A] disabled:opacity-50"
+                          >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
 
-                      <button
-                        type="button"
-                        aria-label={`Remove ${item.dish.name}`}
-                        disabled={busyId === item.dish.id}
-                        onClick={() => updateQuantity(item.dish.id, 0)}
-                        className="cursor-pointer rounded-lg p-1.5 text-[#9F1239] hover:bg-[#FFE4E6]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                        <span className="min-w-[68px] text-right font-mono text-base font-extrabold tabular-nums text-[#20251F]">
+                          ₹{item.lineTotalRupees}
+                        </span>
+
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.dish.name}`}
+                          disabled={busyId === item.dish.id}
+                          onClick={() =>
+                            updateQuantity(item.dish.id, 0, {
+                              dishName: item.dish.name,
+                              previousQty: item.quantity,
+                            })
+                          }
+                          className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl text-[#9F1239] hover:bg-[#FFE4E6] disabled:opacity-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="mt-3">
-                    <SafetyPassportBadge passport={item.safetyPassport} />
-                  </div>
-                </Card>
-              ))}
+                  </Card>
+                );
+              })}
 
               {cart.smartRescue && (
-                <SmartRescuePanel rescue={cart.smartRescue} />
+                <SmartRescuePanel
+                  rescue={cart.smartRescue}
+                  busyDishId={busyId}
+                  onSelectDish={(dishId) =>
+                    updateQuantity(dishId, 1, { approveBudget: false })
+                  }
+                />
               )}
+
+              <p className="text-[11px] text-[#555952] sm:hidden">
+                Tip: Swipe left on an item row or tap the trash icon to remove with 4-second Undo.
+              </p>
             </div>
 
             <div className="space-y-4 lg:col-span-5">
-              <CartSafetyPassportPanel
-                passport={cart.cartSafetyPassport}
-                loading={loading}
-                onRefresh={loadCart}
-                onPreviewOrder={() => router.push('/checkout')}
-              />
+              <div className="lg:sticky lg:top-20 space-y-4">
+                {cart.requiresSecondConfirm && (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#F3B64C] bg-[#FFF5E2] p-3.5 text-xs text-[#20251F]">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#B84014]"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong>High-Value Protection (&gt; ₹2,000):</strong> Orders above
+                      ₹2,000 require an extra explicit confirmation step at checkout.
+                    </span>
+                  </div>
+                )}
 
-              <Button
-                size="lg"
-                className="w-full"
-                disabled={!cart.cartSafetyPassport.isCheckoutAllowed}
-                onClick={() => router.push('/checkout')}
-              >
-                Proceed to Order Preview
-                <ArrowRight className="h-4 w-4" />
-              </Button>
+                {/* Single clean CartSafetyPassportPanel without duplicate Preview button */}
+                <CartSafetyPassportPanel
+                  passport={cart.cartSafetyPassport}
+                  onRefresh={loadCart}
+                />
+
+                <Button
+                  size="lg"
+                  className="w-full"
+                  disabled={!cart.cartSafetyPassport.isCheckoutAllowed || busyId !== null}
+                  onClick={() => router.push('/checkout')}
+                >
+                  Proceed to Order Preview
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           </div>
         )}
       </main>
+
+      <UndoToast
+        visible={Boolean(undoToast)}
+        message={undoToast ? `Removed ${undoToast.dishName}` : ''}
+        busy={Boolean(undoToast && busyId === undoToast.dishId)}
+        onDismiss={() => setUndoToast(null)}
+        onUndo={() => void handleUndoRemove()}
+      />
     </div>
   );
 }

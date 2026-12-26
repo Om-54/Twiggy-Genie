@@ -49,16 +49,17 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
     await chatInput.fill('Find spicy vegetarian food under ₹400 without peanuts');
     await page.getByRole('button', { name: /^Send$/ }).click();
     const traceBtn = page.getByRole('button', { name: /MCP Tool Trace/i }).first();
-    await expect(traceBtn).toBeVisible({ timeout: 30000 });
+    await expect(traceBtn).toBeVisible({ timeout: 35000 });
     await traceBtn.click();
     await expect(page.getByText('search_restaurants').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Listen/i })).toHaveCount(1, { timeout: 45000 });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-live-gemini-mcp.png'), fullPage: false });
 
     // Impossible Smart Rescue scenario via real Gemini + seeded Postgres
     await chatInput.fill('Find Jain food under ₹100 that arrives within 10 minutes');
     await page.getByRole('button', { name: /^Send$/ }).click();
-    await expect(page.getByRole('button', { name: 'Listen' })).toHaveCount(2, { timeout: 30000 });
-    await page.getByRole('button', { name: 'Listen' }).nth(1).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('button', { name: /Listen/i })).toHaveCount(2, { timeout: 45000 });
+    await page.getByRole('button', { name: /Listen/i }).nth(1).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-live-smart-rescue.png'), fullPage: false });
 
     // Restaurant Explorer & Menu -> Cart > ₹2,000 -> Stage-2 Checkout -> Order Tracking -> Advance -> History -> Logout
@@ -95,11 +96,11 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: /Final Confirm Order/i }).click();
     await expect(page).toHaveURL(/\/orders\/ORD-/, { timeout: 20000 });
-    await expect(page.getByText('PLACED').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Order Placed').first()).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-live-order-tracking.png'), fullPage: true });
 
-    await page.getByRole('button', { name: /Advance Demo Stage/i }).click();
-    await expect(page.getByText('ACCEPTED').first()).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: /Simulate Next Stage/i }).click();
+    await expect(page.getByText('Kitchen Accepted').first()).toBeVisible({ timeout: 15000 });
 
     await page.goto('/orders');
     await expect(page.getByText(/ORD-/).first()).toBeVisible({ timeout: 15000 });

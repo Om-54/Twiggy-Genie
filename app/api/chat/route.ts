@@ -32,6 +32,31 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
+function compactToolOutputForPersistence(output: unknown): unknown {
+  if (!output || typeof output !== 'object') return output;
+  const obj = output as Record<string, unknown>;
+  const sc =
+    obj.structuredContent && typeof obj.structuredContent === 'object'
+      ? (obj.structuredContent as Record<string, unknown>)
+      : null;
+  const target = sc ?? obj;
+
+  if (Array.isArray(target.restaurants) || Array.isArray(target.topMatchingDishes)) {
+    const trimmed = {
+      ...target,
+      restaurants: Array.isArray(target.restaurants)
+        ? target.restaurants.slice(0, 3)
+        : target.restaurants,
+      topMatchingDishes: Array.isArray(target.topMatchingDishes)
+        ? target.topMatchingDishes.slice(0, 4)
+        : target.topMatchingDishes,
+    };
+    return sc ? { ...obj, structuredContent: trimmed } : trimmed;
+  }
+
+  return output;
+}
+
 const IncomingChatBodySchema = z.object({
   conversationId: z.string().uuid().optional(),
   messages: z.array(z.unknown()).min(1).max(100),
@@ -81,17 +106,26 @@ async function startModelTurnWithPrecommitCheck(params: {
     abortSignal: params.abortSignal,
     onEnd: async ({ text, steps, totalUsage, usage }) => {
       try {
-        await params.onEndPersist({
-          text,
-          steps,
-          usage: totalUsage ?? usage,
-        });
+        await Promise.race([
+          params.onEndPersist({
+            text,
+            steps,
+            usage: totalUsage ?? usage,
+          }),
+          new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+        ]);
       } finally {
-        await params.onCleanupClient();
+        await Promise.race([
+          params.onCleanupClient().catch(() => {}),
+          new Promise<void>((resolve) => setTimeout(resolve, 500)),
+        ]);
       }
     },
     onAbort: async () => {
-      await params.onCleanupClient();
+      await Promise.race([
+        params.onCleanupClient().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 500)),
+      ]);
     },
     onError: async ({ error }) => {
       capturedError = error;
@@ -99,7 +133,6 @@ async function startModelTurnWithPrecommitCheck(params: {
         '[Genie Chat Error]',
         redactSecrets(error instanceof Error ? error.message : String(error))
       );
-      await params.onCleanupClient();
     },
   });
 
@@ -276,33 +309,38 @@ export async function POST(request: Request) {
       .join('\n');
 
     const profile = await loadOrCreateUserProfile(auth);
-    const orderMemory = await loadUserOrderMemory(auth, profile);
 
-    // Ensure conversation ownership and reconstruct verified server-side history
+    // Parallelize order memory & existing conversation/history lookup to reduce pre-stream latency
     let conversationId = parsed.data.conversationId ?? null;
     let verifiedMessagesForModel: Array<Omit<UIMessage, 'id'>> = [];
     const collectedPriorTraces: unknown[] = [];
 
-    if (conversationId) {
-      const { data: existingConvo } = await auth.supabase
-        .from('conversations')
-        .select('id')
-        .eq('id', conversationId)
-        .eq('user_id', auth.user.id)
-        .maybeSingle();
+    const [orderMemory, convoRes, dbMessagesRes] = await Promise.all([
+      loadUserOrderMemory(auth, profile),
+      conversationId
+        ? auth.supabase
+            .from('conversations')
+            .select('id')
+            .eq('id', conversationId)
+            .eq('user_id', auth.user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      conversationId
+        ? auth.supabase
+            .from('messages')
+            .select('role, content, tool_trace')
+            .eq('conversation_id', conversationId)
+            .eq('user_id', auth.user.id)
+            .order('created_at', { ascending: true })
+            .limit(12)
+        : Promise.resolve({ data: null }),
+    ]);
 
-      if (!existingConvo) {
+    if (conversationId) {
+      if (!convoRes.data) {
         conversationId = null;
       } else {
-        const { data: dbMessages } = await auth.supabase
-          .from('messages')
-          .select('role, content, tool_trace')
-          .eq('conversation_id', conversationId)
-          .eq('user_id', auth.user.id)
-          .order('created_at', { ascending: true })
-          .limit(20);
-
-        for (const row of (dbMessages ?? []) as Array<{
+        for (const row of (dbMessagesRes.data ?? []) as Array<{
           role: 'user' | 'assistant';
           content: string;
           tool_trace: unknown;
@@ -417,26 +455,32 @@ export async function POST(request: Request) {
     const primaryModelId = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
     const fallbackModelId = process.env.GEMINI_FALLBACK_MODEL?.trim() || null;
 
-    const executeAttempt = async (modelToUse: string) => {
-      const client = await createMCPClient({
-        transport: {
-          type: 'http',
-          url: mcpUrl,
-          headers: mcpHeaders,
-          terminateSessionOnClose: false,
-        },
-        clientName: 'twiggy-genie-agent',
-        version: '1.0.0',
-      });
-      clientState.current = client;
-      const mcpTools = await client.tools();
-      const modelMessages = await convertToModelMessages(verifiedMessagesForModel, {
-        tools: mcpTools,
-      });
+    // Initialize remote MCP client once per request so model fallbacks reuse discovered tools
+    const client = await createMCPClient({
+      transport: {
+        type: 'http',
+        url: mcpUrl,
+        headers: mcpHeaders,
+        terminateSessionOnClose: false,
+      },
+      clientName: 'twiggy-genie-agent',
+      version: '1.0.0',
+    });
+    clientState.current = client;
+    const mcpTools = await client.tools();
+    const modelMessages = await convertToModelMessages(verifiedMessagesForModel, {
+      tools: mcpTools,
+    });
+    const systemInstructions = buildGenieSystemInstructions(
+      profile,
+      new Date(),
+      orderMemory
+    );
 
-      return startModelTurnWithPrecommitCheck({
+    const executeAttempt = async (modelToUse: string) =>
+      startModelTurnWithPrecommitCheck({
         modelId: modelToUse,
-        instructions: buildGenieSystemInstructions(profile, new Date(), orderMemory),
+        instructions: systemInstructions,
         modelMessages,
         mcpTools,
         abortSignal: request.signal,
@@ -452,36 +496,35 @@ export async function POST(request: Request) {
                 step: stepIndex + 1,
                 toolName: tr.toolName,
                 input: tr.input,
-                output: tr.output,
+                output: compactToolOutputForPersistence(tr.output),
               }))
             );
 
-            await auth.supabase.from('messages').insert({
-              conversation_id: conversationId,
-              user_id: auth.user.id,
-              role: 'assistant',
-              content: text,
-              parts: [{ type: 'text', text }],
-              tool_trace: toolTrace,
-              model: modelToUse,
-              token_usage: usage as unknown as Record<string, unknown>,
-            });
-
-            await auth.supabase
-              .from('conversations')
-              .update({ updated_at: new Date().toISOString() })
-              .eq('id', conversationId);
+            await Promise.all([
+              auth.supabase.from('messages').insert({
+                conversation_id: conversationId,
+                user_id: auth.user.id,
+                role: 'assistant',
+                content: text,
+                parts: [{ type: 'text', text }],
+                tool_trace: toolTrace,
+                model: modelToUse,
+                token_usage: usage as unknown as Record<string, unknown>,
+              }),
+              auth.supabase
+                .from('conversations')
+                .update({ updated_at: new Date().toISOString() })
+                .eq('id', conversationId),
+            ]);
           } catch {
             // Non-fatal persistence failure should not break stream completion
           }
         },
       });
-    };
 
     let turnResult = await executeAttempt(primaryModelId);
 
     if (!turnResult.ok && turnResult.rateLimited && fallbackModelId && fallbackModelId !== primaryModelId) {
-      await closeActiveClient();
       turnResult = await executeAttempt(fallbackModelId);
     }
 

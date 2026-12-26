@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { CROSS_CONTAMINATION_NOTICE } from '@/lib/safety-passport/constants';
+import { getPassportHeadline } from '@/lib/commerce/formatters';
 import type {
   SafetyCheckItem,
   SafetyCheckStatus,
@@ -29,13 +30,13 @@ const STATUS_CONFIG: Record<
 > = {
   pass: {
     label: 'PASS',
-    pillClass: 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]',
-    borderClass: 'border-[#BBF7D0]',
+    pillClass: 'bg-[#E9F5EE] text-[#214E3A] border-[#214E3A]/20',
+    borderClass: 'border-[#214E3A]/20',
   },
   warn: {
     label: 'WARN',
-    pillClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
-    borderClass: 'border-[#FDE68A]',
+    pillClass: 'bg-[#F3B64C]/25 text-[#20251F] border-[#F3B64C]',
+    borderClass: 'border-[#F3B64C]',
   },
   fail: {
     label: 'FAIL',
@@ -44,8 +45,8 @@ const STATUS_CONFIG: Record<
   },
   unknown: {
     label: 'UNKNOWN',
-    pillClass: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-    borderClass: 'border-[#CBD5E1]',
+    pillClass: 'bg-[#EFEAE0] text-[#20251F] border-[#D8D0C3]',
+    borderClass: 'border-[#D8D0C3]',
   },
 };
 
@@ -207,47 +208,47 @@ export function SafetyPassportBadge({
   const displayPrice =
     passport.quantity > 1 ? passport.lineTotalRupees : passport.unitPriceRupees;
 
+  const headline = getPassportHeadline(passport);
+
   return (
     <div
-      className={`rounded-xl border bg-card p-2.5 text-card-foreground ${statusMeta.borderClass} ${className}`}
+      className={`rounded-xl border bg-white p-2.5 text-[#20251F] ${statusMeta.borderClass} ${className}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.pillClass}`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusMeta.pillClass}`}
           >
             <StatusIcon status={passport.overallStatus} className="h-3.5 w-3.5" />
             <span>{statusMeta.label}</span>
           </span>
 
-          <span className="text-xs font-medium text-foreground">
-            {passport.allergenEvaluation.headline}
+          <span className="min-w-0 break-words text-xs font-medium text-[#20251F]">
+            {headline}
           </span>
 
           {!compact ? (
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-[11px] text-[#555952]">
               {passport.dishId}
             </span>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-            ₹{displayPrice}
-          </span>
-          <span className="text-muted-foreground" aria-hidden="true">
-            •
-          </span>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {passport.eta.totalEtaMinutes} min
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+          <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+            <span className="font-bold text-[#20251F]">₹{displayPrice}</span>
+            <span className="text-[#555952]" aria-hidden="true">
+              •
+            </span>
+            <span className="text-[#555952]">{passport.eta.totalEtaMinutes} min</span>
+          </div>
 
           <button
             type="button"
             aria-expanded={expanded}
             aria-controls={detailsId}
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-[#E5DFD5] bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-[#20251F] transition-colors hover:bg-[#EFEAE0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E85D2A] cursor-pointer"
           >
             <span>Safety Passport</span>
             {expanded ? (

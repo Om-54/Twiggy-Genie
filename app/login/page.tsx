@@ -1,9 +1,10 @@
 'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import { CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { Button, Card, Input, StatusPill } from '@/components/ui/primitives';
 import { createSupabaseBrowserClient } from '@/lib/database/supabase-browser';
@@ -115,45 +116,57 @@ function LoginFormInner() {
   }
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-12 md:items-stretch">
-      <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-[#EA580C] to-[#FB7185] p-7 text-white md:col-span-5">
+    <main className="mx-auto grid max-w-4xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-12 md:items-stretch">
+      <div className="flex flex-col justify-between overflow-hidden rounded-3xl bg-[#214E3A] p-7 text-white shadow-sm md:col-span-5">
         <div>
-          <StatusPill tone="accent" className="border-white/30 bg-white/20 text-white">
-            <Sparkles className="h-3 w-3" />
-            Genie Safety Auth
+          <StatusPill tone="warn" className="border-white/25 bg-[#153527] text-[#FDE8B0]">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Welcome Back
           </StatusPill>
-          <h1 className="mt-4 font-display text-2xl font-extrabold">
-            Welcome back to Twiggy Genie
+          <h1 className="mt-4 font-display text-2xl font-extrabold leading-tight">
+            Food ordering tailored to your diet &amp; allergies
           </h1>
-          <p className="mt-2 text-sm text-white/90">
-            Your dietary mode, allergen rules, live cart, and confirmation receipts stay isolated
-            to your authenticated session via PostgreSQL Row-Level Security.
+          <p className="mt-2 text-sm text-white/85">
+            Your dietary mode, listed allergen protections, live cart, and order receipts
+            stay private to your account.
           </p>
+
+          <div className="relative mt-5 aspect-[4/3] overflow-hidden rounded-2xl border border-white/15">
+            <Image
+              src="/images/food/north-indian-veg.webp"
+              alt="Representative North Indian paneer curry and garlic naan spread"
+              fill
+              sizes="320px"
+              className="object-cover"
+            />
+          </div>
         </div>
 
-        <div className="mt-8 rounded-xl bg-white/15 p-4 text-xs backdrop-blur-xs">
-          <div className="flex items-center gap-2 font-semibold">
-            <CheckCircle2 className="h-4 w-4" />
-            Example Verified Safety Receipt
+        <div className="mt-6 rounded-2xl border border-white/15 bg-white/10 p-3.5 text-xs">
+          <div className="flex items-center gap-2 font-bold text-[#FDE8B0]">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            Verified Safety Receipt
           </div>
-          <p className="mt-1.5 text-white/90">
-            No listed allergen match • Server-calculated ₹ totals • Single-use order confirmations
+          <p className="mt-1 text-white/85">
+            No listed allergen match • Server-calculated ₹ totals • Extra check over ₹2,000
           </p>
         </div>
       </div>
 
-      <Card className="p-7 md:col-span-7">
-        <h2 className="font-display text-xl font-bold">Sign in to your account</h2>
-        <p className="mt-1 text-sm text-[#57534E]">
-          Continue to Genie AI Workspace or track simulated orders.
+      <Card className="p-7 sm:p-8 md:col-span-7">
+        <h2 className="font-display text-2xl font-extrabold text-[#20251F]">
+          Sign in to your account
+        </h2>
+        <p className="mt-1 text-sm text-[#555952]">
+          Continue ordering with Genie or track your simulated deliveries.
         </p>
 
         {localPreview && (
-          <div className="mt-4 rounded-2xl border border-[#FED7AA] bg-[#FFF0E5] p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#9A3412]">
+          <div className="mt-4 rounded-2xl border border-[#F3B64C] bg-[#FFF5E2] p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#20251F]">
               Local Preview Demo Access (Development Only)
             </p>
-            <p className="mt-1 text-xs text-[#57534E]">
+            <p className="mt-1 text-xs text-[#555952]">
               Pre-configured profile: <strong>Omprakash</strong> • <strong>Pune</strong> •{' '}
               <strong>Vegetarian</strong> • <strong>Budget ₹500</strong> •{' '}
               <strong>Allergen: Peanut</strong>
@@ -164,7 +177,7 @@ function LoginFormInner() {
               disabled={loading}
               onClick={handleDemoLogin}
             >
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
               Try Demo as Omprakash (Pune)
             </Button>
           </div>
@@ -172,7 +185,7 @@ function LoginFormInner() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
+            <label htmlFor="login-email" className="mb-1.5 block text-xs font-bold text-[#20251F]">
               Email address
             </label>
             <Input
@@ -187,7 +200,7 @@ function LoginFormInner() {
           </div>
 
           <div>
-            <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
+            <label htmlFor="login-password" className="mb-1.5 block text-xs font-bold text-[#20251F]">
               Password
             </label>
             <Input
@@ -204,34 +217,34 @@ function LoginFormInner() {
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#FECDD3] bg-[#FFE4E6] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]"
+              className="rounded-xl border border-[#FECDD3] bg-[#FFE4E6] px-3.5 py-2.5 text-xs font-semibold text-[#9F1239]"
             >
               {error}
             </div>
           )}
 
           <Button type="submit" className="w-full" size="lg" disabled={loading}>
-            <ShieldCheck className="h-4 w-4" />
+            <Lock className="h-4 w-4" aria-hidden="true" />
             {loading ? 'Signing in...' : 'Sign in'}
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-[#57534E]">
+        <p className="mt-6 text-center text-xs text-[#555952]">
           New to Twiggy Genie?{' '}
-          <Link href="/signup" className="font-semibold text-[#EA580C] hover:underline">
+          <Link href="/signup" className="font-bold text-[#B84014] hover:underline">
             Create an account
           </Link>
         </p>
       </Card>
-    </div>
+    </main>
   );
 }
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-[#FFFBF5]">
+    <div className="min-h-screen bg-[#FAF8F4]">
       <AppHeader />
-      <Suspense fallback={<div className="p-12 text-center text-sm text-[#57534E]">Loading sign-in...</div>}>
+      <Suspense fallback={<div className="p-12 text-center text-sm text-[#555952]">Loading sign-in...</div>}>
         <LoginFormInner />
       </Suspense>
     </div>

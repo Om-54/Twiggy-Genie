@@ -2,122 +2,200 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
+  ClipboardList,
   LogOut,
   Menu,
   ShoppingBag,
   Sparkles,
   Store,
   User,
-  ClipboardList,
   X,
 } from 'lucide-react';
+import { TwiggyLogo } from '@/components/nav/TwiggyLogo';
+import { buttonVariants } from '@/components/ui/primitives';
 import { createSupabaseBrowserClient } from '@/lib/database/supabase-browser';
-import { Button } from '@/components/ui/primitives';
+import { isLocalPreviewEnabled } from '@/lib/database/preview-mode';
 
-export function AppHeader({
-  cartCount,
-}: {
-  cartCount?: number;
-}) {
+interface AppHeaderProps {
+  cartCountOverride?: number;
+}
+
+const PROTECTED_PREFIXES = ['/genie', '/profile', '/cart', '/checkout', '/orders'];
+
+export function AppHeader({ cartCountOverride }: AppHeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [userName, setUserName] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [localPreview, setLocalPreview] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [authResolved, setAuthResolved] = useState(false);
+  const [cartCount, setCartCount] = useState<number>(cartCountOverride ?? 0);
+  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
+  const [localPreviewMode, setLocalPreviewMode] = useState(false);
+  const [geminiMissing, setGeminiMissing] = useState(false);
+
+  const mobileMenuOpen = mobileMenuPath === pathname;
+  const effectiveCartCount = cartCountOverride ?? cartCount;
+
+  const onProtectedRoute = PROTECTED_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
 
   useEffect(() => {
     let active = true;
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then(async (health) => {
-        if (!active) return;
-        if (health.local_preview) {
-          setLocalPreview(true);
-          const localRes = await fetch('/api/local/auth');
-          const localJson = await localRes.json();
-          if (active) {
-            setUserEmail(localJson.user?.email ?? null);
-          }
+
+    async function loadSessionAndCart() {
+      try {
+        const hRes = await fetch('/api/health').catch(() => null);
+        const hJson = hRes?.ok ? await hRes.json().catch(() => null) : null;
+        const previewActive = Boolean(hJson?.local_preview);
+        if (active && hJson) {
+          setLocalPreviewMode(previewActive);
+          setGeminiMissing(Boolean(previewActive && !hJson.gemini_configured));
+        }
+
+        // Skip unauthenticated API polling on public routes to avoid noisy 401 browser errors
+        const hasSupabaseCookie =
+          typeof document !== 'undefined' && document.cookie.includes('sb-');
+        if (!onProtectedRoute && !previewActive && !hasSupabaseCookie) {
+          if (active) setAuthResolved(true);
           return;
         }
-        try {
-          const supabase = createSupabaseBrowserClient();
-          const { data } = await supabase.auth.getUser();
-          if (active) {
-            setUserEmail(data.user?.email ?? null);
+
+        const profRes = await fetch('/api/profile');
+        if (active && profRes.ok) {
+          const profJson = await profRes.json();
+          if (profJson.ok && profJson.profile) {
+            setUserName(profJson.profile.name || null);
+            setUserEmail(profJson.profile.email || null);
           }
-        } catch {
-          // Env unconfigured in static test
+        } else if (active && !isLocalPreviewEnabled()) {
+          try {
+            const supabase = createSupabaseBrowserClient();
+            const { data } = await supabase.auth.getUser();
+            if (active && data.user) {
+              setUserEmail(data.user.email ?? 'Signed in');
+              setUserName(
+                (data.user.user_metadata?.name as string | undefined) ?? null
+              );
+            }
+          } catch {
+            // Unauthenticated
+          }
         }
-      })
-      .catch(() => {});
+
+        if (active) {
+          setAuthResolved(true);
+        }
+
+        if (cartCountOverride === undefined) {
+          const cartRes = await fetch('/api/cart');
+          if (active && cartRes.ok) {
+            const json = await cartRes.json();
+            if (json.ok && Array.isArray(json.items)) {
+              const totalQty = (json.items as Array<{ quantity: number }>).reduce(
+                (sum, item) => sum + item.quantity,
+                0
+              );
+              setCartCount(totalQty);
+            }
+          }
+        }
+      } catch {
+        if (active) setAuthResolved(true);
+      }
+    }
+
+    loadSessionAndCart();
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, [cartCountOverride, pathname, onProtectedRoute]);
 
   async function handleSignOut() {
     try {
-      if (localPreview) {
-        await fetch('/api/local/auth', { method: 'DELETE' });
-      } else {
-        const supabase = createSupabaseBrowserClient();
-        await supabase.auth.signOut();
-      }
-      setUserEmail(null);
-      window.location.assign(new URL('/', window.location.origin).href);
+      await fetch('/api/auth/logout', { method: 'POST' });
     } catch {
       // Ignore
     }
+    if (!localPreviewMode) {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore
+      }
+    }
+    setUserName(null);
+    setUserEmail(null);
+    setCartCount(0);
+    setMobileMenuPath(null);
+    router.push('/');
+    router.refresh();
   }
 
-  const navLinks = [
-    { href: '/genie', label: 'Genie AI', icon: Sparkles },
-    { href: '/restaurants', label: 'Restaurants', icon: Store },
-    { href: '/cart', label: 'Cart', icon: ShoppingBag, badge: cartCount },
+  const navItems = [
+    { href: '/restaurants', label: 'Explore Kitchens', icon: Store },
+    { href: '/genie', label: 'Ask Genie', icon: Sparkles },
+    {
+      href: '/cart',
+      label: 'Cart',
+      badge: effectiveCartCount > 0 ? effectiveCartCount : undefined,
+      icon: ShoppingBag,
+    },
     { href: '/orders', label: 'Orders', icon: ClipboardList },
-    { href: '/profile', label: 'Profile', icon: User },
+    { href: '/profile', label: 'Safety Profile', icon: User },
   ];
 
-  return (
-    <header className="sticky top-0 z-40 border-b border-[#E7E0D6] bg-[#FFFBF5]/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#EA580C] to-[#FB7185] text-white shadow-xs">
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <span className="font-display text-lg font-extrabold tracking-tight text-[#1C1917]">
-              Twiggy Genie
-            </span>
-            <span className="ml-2 hidden rounded-full bg-[#FFF0E5] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9A3412] sm:inline-block">
-              MCP Food AI
-            </span>
-          </div>
-        </Link>
+  const isAuthenticated = Boolean(userName || userEmail);
+  const displayLabel = userName || userEmail?.split('@')[0] || 'Account';
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
-          {navLinks.map((item) => {
+  return (
+    <header className="sticky top-0 z-40 border-b border-[#E5DFD5] bg-[#FAF8F4]/95 backdrop-blur-md">
+      {geminiMissing && (
+        <div className="border-b border-[#F3B64C]/50 bg-[#FEF3C7] px-4 py-1.5 text-center text-[11px] font-semibold text-[#20251F]">
+          Local Demo Mode — Gemini API not connected (deterministic food assistant active)
+        </div>
+      )}
+
+      <div className="mx-auto flex h-16 w-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
+        <div className="flex items-center gap-2.5">
+          <Link href="/" aria-label="Twiggy Genie Home">
+            <TwiggyLogo size="md" />
+          </Link>
+          <span className="hidden rounded-full border border-[#214E3A]/20 bg-[#E9F5EE] px-2.5 py-0.5 text-[11px] font-bold text-[#214E3A] sm:inline-flex">
+            Safety Verified
+          </span>
+        </div>
+
+        {/* Desktop Nav */}
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active =
               pathname === item.href ||
-              (item.href !== '/' && pathname.startsWith(`${item.href}/`));
+              (item.href !== '/' && pathname.startsWith(item.href));
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch={item.href === '/restaurants'}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold transition-colors ${
                   active
-                    ? 'bg-[#FFF0E5] text-[#9A3412]'
-                    : 'text-[#57534E] hover:bg-[#F7F3EC] hover:text-[#1C1917]'
+                    ? 'bg-[#20251F] text-[#FAF8F4]'
+                    : 'text-[#555952] hover:bg-[#EFEAE0] hover:text-[#20251F]'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 <span>{item.label}</span>
-                {typeof item.badge === 'number' && item.badge > 0 && (
-                  <span className="ml-0.5 rounded-full bg-[#EA580C] px-1.5 py-0.2 text-[11px] font-bold text-white">
+                {item.badge !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      active
+                        ? 'bg-[#C44517] text-white'
+                        : 'bg-[#E85D2A]/12 text-[#B84014]'
+                    }`}
+                  >
                     {item.badge}
                   </span>
                 )}
@@ -126,90 +204,156 @@ export function AppHeader({
           })}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
-          {userEmail ? (
+        {/* Auth Actions */}
+        <div className="hidden items-center gap-2.5 lg:flex">
+          {!authResolved && onProtectedRoute ? (
+            <div
+              aria-hidden="true"
+              className="h-9 w-36 animate-pulse rounded-xl bg-[#EFEAE0]"
+            />
+          ) : isAuthenticated ? (
             <>
-              <span className="max-w-[160px] truncate text-xs text-[#57534E]">
-                {userEmail}
-              </span>
-              <Button variant="ghost" size="sm" onClick={handleSignOut}>
+              <Link
+                href="/profile"
+                className="inline-flex min-h-[38px] max-w-[170px] items-center gap-1.5 rounded-xl border border-[#E5DFD5] bg-white px-3 py-1.5 text-xs font-semibold text-[#20251F] transition hover:bg-[#F3EFE7]"
+                title={userEmail ?? displayLabel}
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#214E3A]" aria-hidden="true" />
+                <span className="truncate">{displayLabel}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className={buttonVariants({
+                  variant: 'ghost',
+                  size: 'sm',
+                  className: 'min-h-[38px] text-xs',
+                })}
+              >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 Sign out
-              </Button>
+              </button>
             </>
           ) : (
             <>
-              <Link href="/login">
-                <Button variant="ghost" size="sm">
-                  Sign in
-                </Button>
+              <Link
+                href="/login"
+                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+              >
+                Sign in
               </Link>
-              <Link href="/signup">
-                <Button size="sm">Get Started</Button>
+              <Link
+                href="/signup"
+                className={buttonVariants({ variant: 'primary', size: 'sm' })}
+              >
+                Get Started
               </Link>
             </>
           )}
         </div>
 
+        {/* Mobile menu toggle */}
         <button
           type="button"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E7E0D6] bg-white text-[#1C1917] md:hidden"
-          onClick={() => setMobileOpen((prev) => !prev)}
+          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#E5DFD5] bg-white text-[#20251F] transition hover:bg-[#F3EFE7] lg:hidden"
+          onClick={() => setMobileMenuPath((prev) => (prev === pathname ? null : pathname))}
+          aria-expanded={mobileMenuOpen}
           aria-label="Toggle navigation menu"
-          aria-expanded={mobileOpen}
         >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
-      {mobileOpen && (
-        <div className="border-t border-[#E7E0D6] bg-[#FFFBF5] px-4 py-3 md:hidden">
-          <div className="flex flex-col gap-1">
-            {navLinks.map((item) => {
+      {/* Mobile & Tablet drawer */}
+      {mobileMenuOpen && (
+        <div className="border-t border-[#E5DFD5] bg-[#FAF8F4] px-4 py-3 lg:hidden">
+          <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+            {navItems.map((item) => {
               const Icon = item.icon;
+              const active =
+                pathname === item.href ||
+                (item.href !== '/' && pathname.startsWith(item.href));
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-[#1C1917] hover:bg-[#F7F3EC]"
+                  onClick={() => setMobileMenuPath(null)}
+                  className={`flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2 text-sm font-semibold ${
+                    active
+                      ? 'bg-[#20251F] text-[#FAF8F4]'
+                      : 'text-[#20251F] hover:bg-[#EFEAE0]'
+                  }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <Icon className="h-4 w-4 text-[#EA580C]" />
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={`h-4 w-4 ${active ? 'text-[#F3B64C]' : 'text-[#E85D2A]'}`}
+                      aria-hidden="true"
+                    />
                     {item.label}
                   </span>
-                  {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span className="rounded-full bg-[#EA580C] px-2 py-0.5 text-xs font-bold text-white">
+                  {item.badge !== undefined && (
+                    <span className="rounded-full bg-[#C44517] px-2 py-0.5 font-mono text-xs font-bold text-white">
                       {item.badge}
                     </span>
                   )}
                 </Link>
               );
             })}
-            <div className="mt-2 border-t border-[#E7E0D6] pt-2">
-              {userEmail ? (
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={handleSignOut}
-                >
-                  <LogOut className="h-4 w-4" />
-                  Sign out ({userEmail})
-                </Button>
+
+            <div className="mt-2 border-t border-[#E5DFD5] pt-2.5">
+              {isAuthenticated ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5DFD5] bg-white px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[#20251F]">
+                      {displayLabel}
+                    </p>
+                    {userEmail && (
+                      <p className="truncate text-[11px] text-[#555952]">
+                        {userEmail}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className={buttonVariants({
+                      variant: 'outline',
+                      size: 'sm',
+                      className: 'min-h-[40px] shrink-0',
+                    })}
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    Sign out
+                  </button>
+                </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <Link href="/login" onClick={() => setMobileOpen(false)}>
-                    <Button variant="outline" className="w-full">
-                      Sign in
-                    </Button>
+                <div className="flex gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuPath(null)}
+                    className={buttonVariants({
+                      variant: 'outline',
+                      size: 'md',
+                      className: 'flex-1',
+                    })}
+                  >
+                    Sign in
                   </Link>
-                  <Link href="/signup" onClick={() => setMobileOpen(false)}>
-                    <Button className="w-full">Sign up</Button>
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileMenuPath(null)}
+                    className={buttonVariants({
+                      variant: 'primary',
+                      size: 'md',
+                      className: 'flex-1',
+                    })}
+                  >
+                    Get Started
                   </Link>
                 </div>
               )}
             </div>
-          </div>
+          </nav>
         </div>
       )}
     </header>

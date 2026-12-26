@@ -1,9 +1,24 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, MapPin, Save } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  Lock,
+  MapPin,
+  Save,
+} from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
-import { Button, Card, Input, Select, StatusPill } from '@/components/ui/primitives';
+import {
+  Button,
+  Card,
+  Input,
+  Select,
+  SkeletonCard,
+  StatusPill,
+} from '@/components/ui/primitives';
+import { formatAllergenLabel, formatDietLabel } from '@/lib/commerce/formatters';
 import { CITIES, DIETARY_MODES, type CityName, type DietaryMode } from '@/lib/database/types';
 
 const CANONICAL_ALLERGENS = [
@@ -119,7 +134,7 @@ export default function ProfilePage() {
       setFeedback({
         type: 'ok',
         text: json.passportsInvalidated
-          ? 'Profile saved. Pending order confirmations were automatically invalidated so Safety Passports refresh cleanly.'
+          ? 'Safety profile saved. Your open cart and order preview will re-check automatically.'
           : 'Safety profile and delivery preferences saved.',
       });
     } catch (err) {
@@ -135,46 +150,55 @@ export default function ProfilePage() {
   const centroid = CITY_CENTROIDS[city];
 
   return (
-    <div className="min-h-screen bg-[#FFFBF5]">
+    <div className="min-h-screen bg-[#FAF8F4]">
       <AppHeader />
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-[#1C1917]">
-              Safety Profile & Delivery Preferences
+            <h1 className="font-display text-2xl font-extrabold text-[#20251F] sm:text-3xl">
+              Safety Profile &amp; Delivery Preferences
             </h1>
-            <p className="text-sm text-[#57534E]">
-              Every Safety Passport, Smart Rescue query, and MCP tool enforces these settings deterministically.
+            <p className="mt-0.5 text-sm text-[#555952]">
+              Every Safety Passport, Smart Rescue recommendation, and cart update respects these rules automatically.
             </p>
           </div>
-          {email && <span className="font-mono text-xs text-[#57534E]">{email}</span>}
+          {email && (
+            <span className="rounded-full border border-[#E5DFD5] bg-white px-3 py-1 font-mono text-xs text-[#555952]">
+              {email}
+            </span>
+          )}
         </div>
 
-        <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-xs font-medium text-[#92400E]">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          Updating city, diet, allergens, budget, or delivery coordinates invalidates any open order confirmation tokens so Safety Passports re-verify against the database.
+        <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#F3B64C] bg-[#FFF5E2] px-4 py-3 text-xs font-semibold text-[#20251F]">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[#B84014]" aria-hidden="true" />
+          Updating your city, diet, allergens, or budget automatically re-checks any items in your cart for accuracy.
         </div>
 
         {loading ? (
-          <Card className="p-8 text-center text-sm text-[#57534E]">Loading profile...</Card>
+          <div className="grid gap-6 md:grid-cols-2">
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
         ) : (
           <form onSubmit={handleSave} className="grid gap-6 md:grid-cols-2">
             {/* Hard Safety Constraints */}
             <Card className="border-[#FECDD3] p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-bold">Hard Safety Constraints</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-bold text-[#20251F]">
+                  Non-Negotiable Safety Rules
+                </h2>
                 <StatusPill tone="fail">
-                  <Lock className="h-3 w-3" />
+                  <Lock className="h-3 w-3" aria-hidden="true" />
                   Never Relaxed
                 </StatusPill>
               </div>
-              <p className="mt-1 text-xs text-[#57534E]">
-                Enforced strictly on search, cart additions, previews, and order placement.
+              <p className="mt-1 text-xs text-[#555952]">
+                Strictly applied to all kitchen browsing, Genie recommendations, and orders.
               </p>
 
               <div className="mt-5 space-y-4">
                 <div>
-                  <label htmlFor="prof-city" className="mb-1.5 block text-xs font-semibold">
+                  <label htmlFor="prof-city" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     City
                   </label>
                   <Select
@@ -191,7 +215,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label htmlFor="prof-diet" className="mb-1.5 block text-xs font-semibold">
+                  <label htmlFor="prof-diet" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     Dietary Preference
                   </label>
                   <Select
@@ -201,18 +225,18 @@ export default function ProfilePage() {
                   >
                     {DIETARY_MODES.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {formatDietLabel(d)} ({d})
                       </option>
                     ))}
                   </Select>
-                  <p className="mt-1 text-[11px] text-[#57534E]">
-                    Jain requires strict vegetarian + jain_friendly dishes. Eggetarian allows veg & egg dishes unless egg allergen is declared.
+                  <p className="mt-1.5 text-[11px] text-[#555952]">
+                    Jain includes strictly Jain-compatible vegetarian dishes. Eggetarian allows veg and egg dishes unless Eggs are listed below.
                   </p>
                 </div>
 
                 <div>
-                  <span className="mb-2 block text-xs font-semibold">
-                    Declared Allergens (7 Tracked Dataset Tags)
+                  <span className="mb-2 block text-xs font-bold text-[#20251F]">
+                    Allergens to Exclude (7 Tracked Ingredients)
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {CANONICAL_ALLERGENS.map((tag) => {
@@ -221,14 +245,16 @@ export default function ProfilePage() {
                         <button
                           key={tag}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => toggleAllergen(tag)}
-                          className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                          className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 py-1 text-xs font-bold transition ${
                             active
                               ? 'border-[#9F1239] bg-[#FFE4E6] text-[#9F1239]'
-                              : 'border-[#E7E0D6] bg-[#F7F3EC] text-[#57534E]'
+                              : 'border-[#E5DFD5] bg-[#FAF8F4] text-[#555952] hover:border-[#20251F]'
                           }`}
                         >
-                          {tag}
+                          {formatAllergenLabel(tag)}
+                          {active ? ' ✓' : ''}
                         </button>
                       );
                     })}
@@ -246,47 +272,48 @@ export default function ProfilePage() {
                     </Button>
                   </div>
 
-                  {allergens.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {allergens.map((item) => (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => toggleAllergen(item)}
-                          className="cursor-pointer rounded-full bg-[#FFE4E6] px-2.5 py-0.5 text-xs font-medium text-[#9F1239]"
-                          title="Click to remove"
-                        >
-                          {item} ×
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
                   {untrackedAllergens.length > 0 && (
-                    <div className="mt-3 rounded-xl border border-[#CBD5E1] bg-[#F1F5F9] p-3 text-xs text-[#334155]">
-                      <strong>Conservative Protection Active:</strong>{' '}
-                      <span className="font-mono">{untrackedAllergens.join(', ')}</span> is outside
-                      the 7 dataset-tracked allergen categories. Autonomous AI ordering will mark
-                      dishes as <em>Unverified</em> and block blind checkout.
+                    <div className="mt-3 space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {untrackedAllergens.map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => toggleAllergen(item)}
+                            className="cursor-pointer rounded-full bg-[#FFE4E6] px-3 py-1 text-xs font-semibold text-[#9F1239]"
+                            title="Click to remove"
+                          >
+                            {item} ×
+                          </button>
+                        ))}
+                      </div>
+                      <div className="rounded-xl border border-[#CBD5E1] bg-[#F1F5F9] p-3 text-xs text-[#20251F]">
+                        <strong>Extra Caution Active:</strong>{' '}
+                        <span className="font-mono">{untrackedAllergens.join(', ')}</span> is
+                        outside the 7 standard menu tags. Genie marks affected items as{' '}
+                        <em>Unverified</em> to avoid blind checkout.
+                      </div>
                     </div>
                   )}
                 </div>
               </div>
             </Card>
 
-            {/* Flexible Targets & Delivery Coordinates */}
+            {/* Flexible Targets & Address */}
             <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-bold">Flexible Targets & Address</h2>
-                <StatusPill tone="warn">Optimizable by Smart Rescue</StatusPill>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-bold text-[#20251F]">
+                  Flexible Targets &amp; Address
+                </h2>
+                <StatusPill tone="warn">Smart Rescue Guided</StatusPill>
               </div>
-              <p className="mt-1 text-xs text-[#57534E]">
-                Smart Rescue may propose trade-offs on budget, ETA, or spice only with your explicit approval.
+              <p className="mt-1 text-xs text-[#555952]">
+                Used as helpful targets — Smart Rescue asks your approval before suggesting higher budgets or times.
               </p>
 
               <div className="mt-5 space-y-4">
                 <div>
-                  <label htmlFor="prof-name" className="mb-1.5 block text-xs font-semibold">
+                  <label htmlFor="prof-name" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     Name
                   </label>
                   <Input
@@ -297,7 +324,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label htmlFor="prof-address" className="mb-1.5 block text-xs font-semibold">
+                  <label htmlFor="prof-address" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     Delivery Address
                   </label>
                   <Input
@@ -310,7 +337,7 @@ export default function ProfilePage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="prof-budget" className="mb-1.5 block text-xs font-semibold">
+                    <label htmlFor="prof-budget" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                       Default Budget (₹)
                     </label>
                     <Input
@@ -324,7 +351,7 @@ export default function ProfilePage() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="prof-eta" className="mb-1.5 block text-xs font-semibold">
+                    <label htmlFor="prof-eta" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                       Max ETA (minutes)
                     </label>
                     <Input
@@ -341,7 +368,7 @@ export default function ProfilePage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="prof-smin" className="mb-1.5 block text-xs font-semibold">
+                    <label htmlFor="prof-smin" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                       Min Spice (0–5)
                     </label>
                     <Input
@@ -355,7 +382,7 @@ export default function ProfilePage() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="prof-smax" className="mb-1.5 block text-xs font-semibold">
+                    <label htmlFor="prof-smax" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                       Max Spice (0–5)
                     </label>
                     <Input
@@ -370,45 +397,50 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#F7F3EC] p-3.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#1C1917]">
+                <details className="rounded-xl border border-[#E5DFD5] bg-[#FAF8F4] p-3.5 text-xs">
+                  <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-[#20251F]">
                     <span className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-[#EA580C]" />
-                      Delivery Coordinates (Optional Override)
+                      <MapPin className="h-3.5 w-3.5 text-[#E85D2A]" aria-hidden="true" />
+                      Custom Delivery Coordinates (Optional)
                     </span>
-                    <button
-                      type="button"
-                      className="cursor-pointer text-[11px] font-medium text-[#EA580C] hover:underline"
-                      onClick={() => {
-                        setDeliveryLat('');
-                        setDeliveryLng('');
-                      }}
-                    >
-                      Use {city} Centroid
-                    </button>
+                    <ChevronDown className="h-3.5 w-3.5 text-[#555952]" aria-hidden="true" />
+                  </summary>
+                  <div className="mt-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] text-[#555952]">
+                      <span className="font-mono">
+                        Default {city}: {centroid.lat}, {centroid.lng}
+                      </span>
+                      <button
+                        type="button"
+                        className="cursor-pointer font-bold text-[#B84014] hover:underline"
+                        onClick={() => {
+                          setDeliveryLat('');
+                          setDeliveryLng('');
+                        }}
+                      >
+                        Reset to Default
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        aria-label="Custom Latitude"
+                        type="number"
+                        step="any"
+                        value={deliveryLat}
+                        onChange={(e) => setDeliveryLat(e.target.value)}
+                        placeholder={String(centroid.lat)}
+                      />
+                      <Input
+                        aria-label="Custom Longitude"
+                        type="number"
+                        step="any"
+                        value={deliveryLng}
+                        onChange={(e) => setDeliveryLng(e.target.value)}
+                        placeholder={String(centroid.lng)}
+                      />
+                    </div>
                   </div>
-                  <p className="mt-1 font-mono text-[11px] text-[#57534E]">
-                    Default {city} centroid: {centroid.lat}, {centroid.lng}
-                  </p>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
-                    <Input
-                      aria-label="Custom Latitude"
-                      type="number"
-                      step="any"
-                      value={deliveryLat}
-                      onChange={(e) => setDeliveryLat(e.target.value)}
-                      placeholder={String(centroid.lat)}
-                    />
-                    <Input
-                      aria-label="Custom Longitude"
-                      type="number"
-                      step="any"
-                      value={deliveryLng}
-                      onChange={(e) => setDeliveryLng(e.target.value)}
-                      placeholder={String(centroid.lng)}
-                    />
-                  </div>
-                </div>
+                </details>
               </div>
             </Card>
 
@@ -416,19 +448,19 @@ export default function ProfilePage() {
               {feedback && (
                 <div
                   role="status"
-                  className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
+                  className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
                     feedback.type === 'ok'
-                      ? 'border-[#BBF7D0] bg-[#DCFCE7] text-[#166534]'
+                      ? 'border-[#214E3A]/20 bg-[#E9F5EE] text-[#214E3A]'
                       : 'border-[#FECDD3] bg-[#FFE4E6] text-[#9F1239]'
                   }`}
                 >
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {feedback.text}
                 </div>
               )}
 
               <Button type="submit" size="lg" disabled={saving}>
-                <Save className="h-4 w-4" />
+                <Save className="h-4 w-4" aria-hidden="true" />
                 {saving ? 'Saving Safety Profile...' : 'Save Safety Profile'}
               </Button>
             </div>

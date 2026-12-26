@@ -180,6 +180,9 @@ async function handleProfileUpdate(request: Request) {
           ...(updates.delivery_lng !== undefined
             ? { delivery_lng: updates.delivery_lng }
             : {}),
+          ...(updates.default_budget !== undefined
+            ? { active_budget_rupees: null }
+            : {}),
           cart_version: Number(cart.cart_version) + 1,
         })
         .eq('id', cart.id)

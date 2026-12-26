@@ -90,6 +90,32 @@ export function resolveMinBudget(
   return Math.min(...valid);
 }
 
+/**
+ * Resolves the budget limit governing an active cart mutation or preview.
+ * - Explicit caller/conversation `maxBudget` caps always tighten strictly against profile budget.
+ * - Otherwise, if an explicit `approve_budget_override` previously raised `cartActiveBudget`
+ *   above `profileDefaultBudget` on this specific cart, respect that user-approved ceiling
+ *   across cart updates and checkout preview until the cart empties or profile updates.
+ */
+export function resolveEffectiveCartBudget(
+  profileDefaultBudget: number | null,
+  cartActiveBudget: number | null | undefined,
+  explicitMaxBudget?: number | null
+): number | null {
+  if (explicitMaxBudget !== undefined && explicitMaxBudget !== null) {
+    return resolveMinBudget(profileDefaultBudget, cartActiveBudget ?? null, explicitMaxBudget);
+  }
+  if (
+    cartActiveBudget !== undefined &&
+    cartActiveBudget !== null &&
+    profileDefaultBudget !== null &&
+    cartActiveBudget > profileDefaultBudget
+  ) {
+    return cartActiveBudget;
+  }
+  return resolveMinBudget(profileDefaultBudget, cartActiveBudget ?? null);
+}
+
 export function assertValidCartMutationInput(input: {
   action: 'add' | 'set_quantity' | 'remove' | 'swap';
   quantity: number;
@@ -362,6 +388,9 @@ export async function searchRestaurantsAndDishes(
     'nonveg',
     'non-veg',
     'light',
+    'spicy',
+    'hot',
+    'mild',
     'something',
     'nice',
     'anything',
@@ -371,10 +400,16 @@ export async function searchRestaurantsAndDishes(
     'please',
     'order',
   ]);
-  const queryTokens = rawQueryLower.split(/\s+/).filter(Boolean);
+  const queryTokens = rawQueryLower
+    .replace(/₹/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
   const queryOnlyNoise =
     queryTokens.length > 0 && queryTokens.every((t) => queryNoiseWords.has(t));
   const queryLower = queryOnlyNoise ? '' : rawQueryLower;
+  const inferredMinSpice =
+    params.minSpiceLevel ??
+    (queryTokens.includes('spicy') || queryTokens.includes('hot') ? 3 : undefined);
 
   const rawCuisineLower = params.cuisine?.trim().toLowerCase() ?? '';
   const inferredCuisine = params.cuisine ? normalizeCuisineOrInferFromQuery(params.cuisine) : null;
@@ -410,6 +445,28 @@ export async function searchRestaurantsAndDishes(
     Boolean(params.jainOnly) || rawCuisineLower === 'jain' || queryTokens.includes('jain');
   const openOnly = params.openOnly ?? true;
 
+  const effectiveProfile: UserConstraintProfile = effectiveJainOnly
+    ? {
+        ...constraintProfile,
+        diet: tightenDietMode(constraintProfile.diet, 'jain'),
+        spicePreference:
+          inferredMinSpice !== undefined || constraintProfile.spicePreference?.max !== undefined
+            ? {
+                min: inferredMinSpice ?? constraintProfile.spicePreference?.min,
+                max: constraintProfile.spicePreference?.max,
+              }
+            : null,
+      }
+    : inferredMinSpice !== undefined && params.minSpiceLevel === undefined
+      ? {
+          ...constraintProfile,
+          spicePreference: {
+            min: inferredMinSpice,
+            max: constraintProfile.spicePreference?.max,
+          },
+        }
+      : constraintProfile;
+
   const restaurantMatches: SearchRestaurantMatch[] = [];
   const allMatchedDishes: SearchDishMatch[] = [];
 
@@ -430,7 +487,7 @@ export async function searchRestaurantsAndDishes(
     const matchingDishesForRest: SearchDishMatch[] = [];
     for (const dish of restDishes) {
       if (effectiveJainOnly && !dish.jain_friendly) continue;
-      if (params.minSpiceLevel !== undefined && dish.spice_level < params.minSpiceLevel) continue;
+      if (inferredMinSpice !== undefined && dish.spice_level < inferredMinSpice) continue;
       if (params.maxSpiceLevel !== undefined && dish.spice_level > params.maxSpiceLevel) continue;
 
       if (
@@ -444,16 +501,16 @@ export async function searchRestaurantsAndDishes(
       const passport = buildDishSafetyPassport({
         dish,
         restaurant,
-        profile: constraintProfile,
+        profile: effectiveProfile,
         scope: 'search_result',
       });
 
       const withinBudget =
-        constraintProfile.maxBudgetRupees == null ||
-        dish.price <= constraintProfile.maxBudgetRupees;
+        effectiveProfile.maxBudgetRupees == null ||
+        dish.price <= effectiveProfile.maxBudgetRupees;
       const withinEta =
-        constraintProfile.maxEtaMinutes == null ||
-        passport.eta.totalEtaMinutes <= constraintProfile.maxEtaMinutes;
+        effectiveProfile.maxEtaMinutes == null ||
+        passport.eta.totalEtaMinutes <= effectiveProfile.maxEtaMinutes;
 
       if (passport.isOrderable && withinBudget && withinEta) {
         matchingDishesForRest.push({ dish, restaurant: safeProj, safetyPassport: passport });
@@ -504,12 +561,12 @@ export async function searchRestaurantsAndDishes(
     smartRescue = runSmartRescue({
       restaurants,
       dishes,
-      profile: constraintProfile,
+      profile: effectiveProfile,
       flexible: {
-        maxBudgetRupees: constraintProfile.maxBudgetRupees ?? null,
-        maxEtaMinutes: constraintProfile.maxEtaMinutes ?? null,
+        maxBudgetRupees: effectiveProfile.maxBudgetRupees ?? null,
+        maxEtaMinutes: effectiveProfile.maxEtaMinutes ?? null,
         preferredCuisine: normalizedParamCuisine || null,
-        minSpiceLevel: params.minSpiceLevel ?? null,
+        minSpiceLevel: inferredMinSpice ?? null,
         maxSpiceLevel: params.maxSpiceLevel ?? null,
         requestedDishName,
       },
@@ -645,6 +702,27 @@ export async function getRestaurantMenu(
   };
 }
 
+async function loadProfileAndCartParallel(
+  auth: AuthContext,
+  prefetched?: { profile?: ProfileRow; cart?: CartRow }
+): Promise<{ profile: ProfileRow; cart: CartRow }> {
+  const [profRes, cartRes] = await Promise.all([
+    prefetched?.profile
+      ? Promise.resolve({ data: prefetched.profile, error: null })
+      : auth.supabase.from('profiles').select('*').eq('user_id', auth.user.id).maybeSingle(),
+    prefetched?.cart
+      ? Promise.resolve({ data: prefetched.cart, error: null })
+      : auth.supabase.from('carts').select('*').eq('user_id', auth.user.id).maybeSingle(),
+  ]);
+
+  const profile =
+    (profRes.data as ProfileRow | null) ?? (await loadOrCreateUserProfile(auth));
+  const cart =
+    (cartRes.data as CartRow | null) ?? (await ensureUserCartRow(auth, profile));
+
+  return { profile, cart };
+}
+
 async function ensureUserCartRow(
   auth: AuthContext,
   profile: ProfileRow
@@ -690,24 +768,38 @@ async function ensureUserCartRow(
   return created as CartRow;
 }
 
-export async function viewCart(auth: AuthContext): Promise<CartViewResponse> {
-  const profile = await loadOrCreateUserProfile(auth);
-  const cart = await ensureUserCartRow(auth, profile);
+export async function viewCart(
+  auth: AuthContext,
+  prefetched?: {
+    profile?: ProfileRow;
+    cart?: CartRow;
+    cartItems?: CartItemRow[];
+  }
+): Promise<CartViewResponse> {
+  const { profile, cart } =
+    prefetched?.profile && prefetched?.cart
+      ? { profile: prefetched.profile, cart: prefetched.cart }
+      : await loadProfileAndCartParallel(auth, prefetched);
   const constraintProfile = profileRowToConstraintProfile(profile, {
-    maxBudgetRupees: resolveMinBudget(profile.default_budget, cart.active_budget_rupees),
+    maxBudgetRupees: resolveEffectiveCartBudget(
+      profile.default_budget,
+      cart.active_budget_rupees
+    ),
   });
 
-  const { data: rawItems, error: itemsErr } = await auth.supabase
-    .from('cart_items')
-    .select('*')
-    .eq('cart_id', cart.id)
-    .order('created_at', { ascending: true });
+  let cartItems = prefetched?.cartItems;
+  if (!cartItems) {
+    const { data: rawItems, error: itemsErr } = await auth.supabase
+      .from('cart_items')
+      .select('*')
+      .eq('cart_id', cart.id)
+      .order('created_at', { ascending: true });
 
-  if (itemsErr) {
-    throw new CommerceError('INVALID_INPUT', `Failed loading cart items: ${itemsErr.message}`, 500);
+    if (itemsErr) {
+      throw new CommerceError('INVALID_INPUT', `Failed loading cart items: ${itemsErr.message}`, 500);
+    }
+    cartItems = (rawItems ?? []) as CartItemRow[];
   }
-
-  const cartItems = (rawItems ?? []) as CartItemRow[];
   if (cartItems.length === 0 || !cart.restaurant_id) {
     const emptyPassport = buildCartSafetyPassport({
       cartId: cart.id,
@@ -827,15 +919,17 @@ async function syncCartVersionAndInvalidateTokens(
   restaurantId: string | null,
   nextCartVersion: number,
   options?: { activeBudgetRupees?: number | null }
-): Promise<void> {
+): Promise<{ effectiveRestaurantId: string | null; remainingItems: CartItemRow[] }> {
   const writeDb = getPrivilegedDbClient(auth);
   const { data: remainingItems, error: remErr } = await writeDb
     .from('cart_items')
-    .select('dish_id, quantity, unit_price_snapshot')
-    .eq('cart_id', cartId);
+    .select('*')
+    .eq('cart_id', cartId)
+    .order('created_at', { ascending: true });
   assertDbWriteOk(remErr, 'Failed reading updated cart items');
 
-  const normalized = (remainingItems ?? []).map((item) => ({
+  const typedRemaining = (remainingItems ?? []) as CartItemRow[];
+  const normalized = typedRemaining.map((item) => ({
     dishId: String(item.dish_id),
     quantity: Number(item.quantity),
     unitPriceRupees: Number(item.unit_price_snapshot),
@@ -851,25 +945,28 @@ async function syncCartVersionAndInvalidateTokens(
         ? options.activeBudgetRupees ?? null
         : undefined;
 
-  const { error: cartUpdErr } = await writeDb
-    .from('carts')
-    .update({
-      restaurant_id: effectiveRestaurantId,
-      cart_version: nextCartVersion,
-      canonical_hash: canonicalHash,
-      ...(nextActiveBudget !== undefined ? { active_budget_rupees: nextActiveBudget } : {}),
-    })
-    .eq('id', cartId)
-    .eq('user_id', auth.user.id);
+  const [{ error: cartUpdErr }, { error: invErr }] = await Promise.all([
+    writeDb
+      .from('carts')
+      .update({
+        restaurant_id: effectiveRestaurantId,
+        cart_version: nextCartVersion,
+        canonical_hash: canonicalHash,
+        ...(nextActiveBudget !== undefined ? { active_budget_rupees: nextActiveBudget } : {}),
+      })
+      .eq('id', cartId)
+      .eq('user_id', auth.user.id),
+    writeDb
+      .from('order_confirmations')
+      .update({ status: 'invalidated' })
+      .eq('cart_id', cartId)
+      .eq('user_id', auth.user.id)
+      .eq('status', 'pending'),
+  ]);
   assertDbWriteOk(cartUpdErr, 'Failed updating cart version and hash');
-
-  const { error: invErr } = await writeDb
-    .from('order_confirmations')
-    .update({ status: 'invalidated' })
-    .eq('cart_id', cartId)
-    .eq('user_id', auth.user.id)
-    .eq('status', 'pending');
   assertDbWriteOk(invErr, 'Failed invalidating stale confirmations');
+
+  return { effectiveRestaurantId, remainingItems: typedRemaining };
 }
 
 async function acquireCartVersionLock(
@@ -914,21 +1011,25 @@ export async function mutateCart(
 ): Promise<CartViewResponse> {
   assertValidCartMutationInput(input);
 
-  const profile = await loadOrCreateUserProfile(auth);
-  const cart = await ensureUserCartRow(auth, profile);
+  const { profile, cart } = await loadProfileAndCartParallel(auth);
   const constraintProfile = profileRowToConstraintProfile(profile);
   const writeDb = getPrivilegedDbClient(auth);
 
-  const { data: existingRows, error: existingErr } = await auth.supabase
-    .from('cart_items')
-    .select('*')
-    .eq('cart_id', cart.id);
+  const isRemoval =
+    input.action === 'remove' || (input.action === 'set_quantity' && input.quantity === 0);
+
+  const [{ data: existingRows, error: existingErr }, dishQueryRes] = await Promise.all([
+    auth.supabase.from('cart_items').select('*').eq('cart_id', cart.id),
+    isRemoval
+      ? Promise.resolve({ data: null })
+      : auth.supabase.from('dishes').select('*').eq('id', input.dish_id).maybeSingle(),
+  ]);
   assertDbWriteOk(existingErr, 'Failed loading existing cart items');
 
   const existingItems = (existingRows ?? []) as CartItemRow[];
 
   // Handle item removal strictly for remove or set_quantity(0)
-  if (input.action === 'remove' || (input.action === 'set_quantity' && input.quantity === 0)) {
+  if (isRemoval) {
     const target = existingItems.find((i) => i.dish_id === input.dish_id);
     if (!target) {
       throw new CommerceError('INVALID_INPUT', `Dish ${input.dish_id} is not in your cart.`, 404);
@@ -938,16 +1039,27 @@ export async function mutateCart(
     const { error: delErr } = await writeDb.from('cart_items').delete().eq('id', target.id);
     assertDbWriteOk(delErr, 'Failed removing cart item');
 
-    await syncCartVersionAndInvalidateTokens(auth, cart.id, cart.restaurant_id, nextVersion);
-    return viewCart(auth);
+    const synced = await syncCartVersionAndInvalidateTokens(
+      auth,
+      cart.id,
+      cart.restaurant_id,
+      nextVersion
+    );
+    return viewCart(auth, {
+      profile,
+      cart: {
+        ...cart,
+        cart_version: nextVersion,
+        restaurant_id: synced.effectiveRestaurantId,
+        active_budget_rupees:
+          synced.remainingItems.length === 0 ? null : cart.active_budget_rupees,
+      },
+      cartItems: synced.remainingItems,
+    });
   }
 
   // Load candidate dish and restaurant strictly from authoritative DB
-  const { data: dishData } = await auth.supabase
-    .from('dishes')
-    .select('*')
-    .eq('id', input.dish_id)
-    .maybeSingle();
+  const dishData = dishQueryRes.data;
 
   if (!dishData) {
     throw new CommerceError('INVALID_INPUT', `Dish ${input.dish_id} does not exist.`, 404);
@@ -1109,10 +1221,11 @@ export async function mutateCart(
   }
 
   const proposedTotal = authoritativeOtherTotal + nextQuantity * dish.price;
-  const candidateTempBudget = willClearCart
-    ? input.max_budget ?? null
-    : resolveMinBudget(cart.active_budget_rupees, input.max_budget);
-  const effectiveBudget = resolveMinBudget(profile.default_budget, candidateTempBudget);
+  const effectiveBudget = resolveEffectiveCartBudget(
+    profile.default_budget,
+    willClearCart ? null : cart.active_budget_rupees,
+    input.max_budget ?? null
+  );
 
   if (
     effectiveBudget !== null &&
@@ -1131,10 +1244,14 @@ export async function mutateCart(
     );
   }
 
+  const candidateTempBudget = willClearCart
+    ? input.max_budget ?? null
+    : resolveEffectiveCartBudget(null, cart.active_budget_rupees, input.max_budget ?? null);
+
   const nextActiveBudget =
     input.approve_budget_override &&
-    candidateTempBudget !== null &&
-    proposedTotal > candidateTempBudget
+    effectiveBudget !== null &&
+    proposedTotal > effectiveBudget
       ? proposedTotal
       : candidateTempBudget;
 
@@ -1172,11 +1289,25 @@ export async function mutateCart(
   );
   assertDbWriteOk(upsertErr, 'Failed updating cart item');
 
-  await syncCartVersionAndInvalidateTokens(auth, cart.id, restaurant.id, nextVersion, {
-    activeBudgetRupees: nextActiveBudget,
-  });
+  const synced = await syncCartVersionAndInvalidateTokens(
+    auth,
+    cart.id,
+    restaurant.id,
+    nextVersion,
+    { activeBudgetRupees: nextActiveBudget }
+  );
 
-  return viewCart(auth);
+  return viewCart(auth, {
+    profile,
+    cart: {
+      ...cart,
+      cart_version: nextVersion,
+      restaurant_id: synced.effectiveRestaurantId,
+      active_budget_rupees:
+        synced.remainingItems.length === 0 ? null : nextActiveBudget ?? cart.active_budget_rupees,
+    },
+    cartItems: synced.remainingItems,
+  });
 }
 
 export async function previewOrder(
@@ -1189,16 +1320,17 @@ export async function previewOrder(
     approve_budget_override?: boolean;
   }
 ): Promise<OrderPreviewResponse> {
-  const profile = await loadOrCreateUserProfile(auth);
-  const existingCart = await ensureUserCartRow(auth, profile);
+  const { profile, cart: existingCart } = await loadProfileAndCartParallel(auth);
   const writeDb = getPrivilegedDbClient(auth);
 
-  const tightenedBudget =
-    input?.max_budget !== undefined
-      ? resolveMinBudget(existingCart.active_budget_rupees, input.max_budget)
-      : existingCart.active_budget_rupees ?? null;
+  const tightenedBudget = resolveEffectiveCartBudget(
+    profile.default_budget,
+    existingCart.active_budget_rupees,
+    input?.max_budget ?? null
+  );
   const activeBudgetChanged =
-    input?.max_budget !== undefined && tightenedBudget !== (existingCart.active_budget_rupees ?? null);
+    input?.max_budget !== undefined &&
+    tightenedBudget !== (existingCart.active_budget_rupees ?? null);
 
   // If delivery address, coordinates, or active request budget changed, update cart & increment version first
   if (
@@ -1224,30 +1356,53 @@ export async function previewOrder(
             }))
           )
         : '';
-    const { error: previewCartUpdErr } = await writeDb
-      .from('carts')
-      .update({
-        ...(input?.delivery_address ? { delivery_address: input.delivery_address } : {}),
-        ...(input?.delivery_lat !== undefined ? { delivery_lat: input.delivery_lat } : {}),
-        ...(input?.delivery_lng !== undefined ? { delivery_lng: input.delivery_lng } : {}),
-        ...(activeBudgetChanged ? { active_budget_rupees: tightenedBudget } : {}),
-        cart_version: existingCart.cart_version + 1,
-        canonical_hash: canonicalHash,
-      })
-      .eq('id', existingCart.id)
-      .eq('user_id', auth.user.id);
+    const [{ error: previewCartUpdErr }, { error: invErr }] = await Promise.all([
+      writeDb
+        .from('carts')
+        .update({
+          ...(input?.delivery_address ? { delivery_address: input.delivery_address } : {}),
+          ...(input?.delivery_lat !== undefined ? { delivery_lat: input.delivery_lat } : {}),
+          ...(input?.delivery_lng !== undefined ? { delivery_lng: input.delivery_lng } : {}),
+          ...(activeBudgetChanged ? { active_budget_rupees: tightenedBudget } : {}),
+          cart_version: existingCart.cart_version + 1,
+          canonical_hash: canonicalHash,
+        })
+        .eq('id', existingCart.id)
+        .eq('user_id', auth.user.id),
+      writeDb
+        .from('order_confirmations')
+        .update({ status: 'invalidated' })
+        .eq('cart_id', existingCart.id)
+        .eq('user_id', auth.user.id)
+        .eq('status', 'pending'),
+    ]);
     assertDbWriteOk(previewCartUpdErr, 'Failed updating cart delivery details');
-
-    const { error: invErr } = await writeDb
-      .from('order_confirmations')
-      .update({ status: 'invalidated' })
-      .eq('cart_id', existingCart.id)
-      .eq('user_id', auth.user.id)
-      .eq('status', 'pending');
     assertDbWriteOk(invErr, 'Failed invalidating previous confirmations');
   }
 
-  const cart = await viewCart(auth);
+  const cart = await viewCart(auth, {
+    profile,
+    cart: activeBudgetChanged
+      ? {
+          ...existingCart,
+          active_budget_rupees: tightenedBudget,
+          cart_version: existingCart.cart_version + 1,
+          ...(input?.delivery_address ? { delivery_address: input.delivery_address } : {}),
+          ...(input?.delivery_lat !== undefined ? { delivery_lat: input.delivery_lat } : {}),
+          ...(input?.delivery_lng !== undefined ? { delivery_lng: input.delivery_lng } : {}),
+        }
+      : input?.delivery_address !== undefined ||
+          input?.delivery_lat !== undefined ||
+          input?.delivery_lng !== undefined
+        ? {
+            ...existingCart,
+            cart_version: existingCart.cart_version + 1,
+            ...(input?.delivery_address ? { delivery_address: input.delivery_address } : {}),
+            ...(input?.delivery_lat !== undefined ? { delivery_lat: input.delivery_lat } : {}),
+            ...(input?.delivery_lng !== undefined ? { delivery_lng: input.delivery_lng } : {}),
+          }
+        : existingCart,
+  });
   if (!cart.cartId || !cart.restaurant || cart.items.length === 0) {
     throw new CommerceError('INVALID_INPUT', 'Cannot preview an empty cart.', 400);
   }

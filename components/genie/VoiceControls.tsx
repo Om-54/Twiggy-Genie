@@ -142,7 +142,27 @@ export function VoiceMicButton({
         }
         aria-label={listening ? 'Stop voice input' : 'Start voice input'}
       >
-        {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        {listening ? (
+          <span className="inline-flex items-center gap-1">
+            <MicOff className="h-4 w-4" aria-hidden="true" />
+            <span className="inline-flex h-3 items-end gap-0.5" aria-hidden="true">
+              <span
+                className="h-full w-0.5 rounded-full bg-white origin-bottom"
+                style={{ animation: 'twiggy-equalizer 650ms ease-in-out infinite' }}
+              />
+              <span
+                className="h-full w-0.5 rounded-full bg-white origin-bottom"
+                style={{ animation: 'twiggy-equalizer 650ms ease-in-out 160ms infinite' }}
+              />
+              <span
+                className="h-full w-0.5 rounded-full bg-white origin-bottom"
+                style={{ animation: 'twiggy-equalizer 650ms ease-in-out 320ms infinite' }}
+              />
+            </span>
+          </span>
+        ) : (
+          <Mic className="h-4 w-4" aria-hidden="true" />
+        )}
       </Button>
       {errorNote && (
         <span className="hidden text-[11px] text-[#9F1239] sm:inline">
