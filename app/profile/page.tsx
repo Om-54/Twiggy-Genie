@@ -1,13 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   Lock,
   MapPin,
   Save,
+  Sparkles,
 } from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
 import {
@@ -40,8 +44,17 @@ const CITY_CENTROIDS: Record<CityName, { lat: number; lng: number }> = {
   Pune: { lat: 18.51159, lng: 73.87447 },
 };
 
-export default function ProfilePage() {
+function ProfilePageInner() {
+  const searchParams = useSearchParams();
+  const isOnboardingParam = searchParams.get('onboarding') === '1';
+  const rawNext = searchParams.get('next');
+  const safeNext =
+    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/genie';
+
   const [loading, setLoading] = useState(true);
+  const [needsOnboarding, setNeedsOnboarding] = useState(isOnboardingParam);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -76,10 +89,11 @@ export default function ProfilePage() {
           setDeliveryAddress(p.delivery_address ?? '');
           setDeliveryLat(p.delivery_lat != null ? String(p.delivery_lat) : '');
           setDeliveryLng(p.delivery_lng != null ? String(p.delivery_lng) : '');
+          setNeedsOnboarding(Boolean(data.needs_onboarding || isOnboardingParam));
         }
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [isOnboardingParam]);
 
   function toggleAllergen(tag: string) {
     setAllergens((prev) =>
@@ -131,11 +145,15 @@ export default function ProfilePage() {
         return;
       }
 
+      const wasOnboarding = needsOnboarding;
+      setNeedsOnboarding(false);
       setFeedback({
         type: 'ok',
-        text: json.passportsInvalidated
-          ? 'Safety profile saved. Your open cart and order preview will re-check automatically.'
-          : 'Safety profile and delivery preferences saved.',
+        text: wasOnboarding
+          ? 'Welcome! Your safety rules and delivery preferences are saved — you are ready to explore kitchens or ask Genie.'
+          : json.passportsInvalidated
+            ? 'Safety profile saved. Your open cart and order preview will re-check automatically.'
+            : 'Safety profile and delivery preferences saved.',
       });
     } catch (err) {
       setFeedback({
@@ -169,6 +187,18 @@ export default function ProfilePage() {
           )}
         </div>
 
+        {needsOnboarding && (
+          <div className="mb-6 rounded-2xl border border-[#214E3A]/30 bg-[#E9F5EE] p-4 text-xs text-[#20251F]">
+            <div className="flex items-center gap-2 font-bold text-[#214E3A]">
+              <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Welcome from Google! Confirm your safety rules before ordering
+            </div>
+            <p className="mt-1 leading-relaxed text-[#20251F]/85">
+              We never guess dietary restrictions or food allergies for new Google sign-ins. Confirm your city, dietary mode, any listed allergens, delivery address, and default budget below.
+            </p>
+          </div>
+        )}
+
         <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#F3B64C] bg-[#FFF5E2] px-4 py-3 text-xs font-semibold text-[#20251F]">
           <AlertTriangle className="h-4 w-4 shrink-0 text-[#B84014]" aria-hidden="true" />
           Updating your city, diet, allergens, or budget automatically re-checks any items in your cart for accuracy.
@@ -197,7 +227,7 @@ export default function ProfilePage() {
               </p>
 
               <div className="mt-5 space-y-4">
-                <div>
+                <div data-care-target="profile-city">
                   <label htmlFor="prof-city" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     City
                   </label>
@@ -214,7 +244,7 @@ export default function ProfilePage() {
                   </Select>
                 </div>
 
-                <div>
+                <div data-care-target="profile-diet">
                   <label htmlFor="prof-diet" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     Dietary Preference
                   </label>
@@ -234,7 +264,7 @@ export default function ProfilePage() {
                   </p>
                 </div>
 
-                <div>
+                <div data-care-target="profile-allergens">
                   <span className="mb-2 block text-xs font-bold text-[#20251F]">
                     Allergens to Exclude (7 Tracked Ingredients)
                   </span>
@@ -264,7 +294,7 @@ export default function ProfilePage() {
                     <Input
                       value={customAllergen}
                       onChange={(e) => setCustomAllergen(e.target.value)}
-                      placeholder="Add allergen or alias (e.g. cashews, sesame)"
+                      placeholder="Add allergen (e.g. cashews, sesame)"
                       aria-label="Custom allergen"
                     />
                     <Button type="button" variant="secondary" onClick={addCustomAllergen}>
@@ -323,7 +353,7 @@ export default function ProfilePage() {
                   />
                 </div>
 
-                <div>
+                <div data-care-target="profile-address">
                   <label htmlFor="prof-address" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                     Delivery Address
                   </label>
@@ -336,7 +366,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
+                  <div data-care-target="profile-budget">
                     <label htmlFor="prof-budget" className="mb-1.5 block text-xs font-bold text-[#20251F]">
                       Default Budget (₹)
                     </label>
@@ -448,18 +478,34 @@ export default function ProfilePage() {
               {feedback && (
                 <div
                   role="status"
-                  className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
                     feedback.type === 'ok'
                       ? 'border-[#214E3A]/20 bg-[#E9F5EE] text-[#214E3A]'
                       : 'border-[#FECDD3] bg-[#FFE4E6] text-[#9F1239]'
                   }`}
                 >
-                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {feedback.text}
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {feedback.text}
+                  </span>
+                  {feedback.type === 'ok' && isOnboardingParam && (
+                    <Link
+                      href={safeNext}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#214E3A] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#163628]"
+                    >
+                      Continue to App
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  )}
                 </div>
               )}
 
-              <Button type="submit" size="lg" disabled={saving}>
+              <Button
+                type="submit"
+                size="lg"
+                disabled={saving}
+                data-care-target="profile-save"
+              >
                 <Save className="h-4 w-4" aria-hidden="true" />
                 {saving ? 'Saving Safety Profile...' : 'Save Safety Profile'}
               </Button>
@@ -468,5 +514,22 @@ export default function ProfilePage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF8F4]">
+          <AppHeader />
+          <div className="mx-auto max-w-4xl px-4 py-10 text-sm text-[#555952]">
+            Loading profile preferences...
+          </div>
+        </div>
+      }
+    >
+      <ProfilePageInner />
+    </Suspense>
   );
 }

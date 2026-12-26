@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, Sparkles } from 'lucide-react';
+import { ContinueWithGoogleButton } from '@/components/auth/ContinueWithGoogleButton';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { Button, Card, Input, Select, StatusPill } from '@/components/ui/primitives';
 import { formatAllergenLabel, formatDietLabel } from '@/lib/commerce/formatters';
@@ -30,9 +31,11 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const hasPublicSupabase = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const [localPreview, setLocalPreview] = useState(false);
 
   useEffect(() => {
+    if (hasPublicSupabase) return;
     let active = true;
     fetch('/api/health')
       .then((res) => res.json())
@@ -45,7 +48,7 @@ export default function SignupPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasPublicSupabase]);
 
   function toggleAllergen(tag: string) {
     setAllergens((prev) =>
@@ -64,7 +67,7 @@ export default function SignupPage() {
         Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.trunc(parsedBudget) : null;
 
       let useLocalPreview = localPreview;
-      if (!useLocalPreview) {
+      if (!useLocalPreview && !hasPublicSupabase) {
         const healthRes = await fetch('/api/health').catch(() => null);
         const healthJson = healthRes?.ok ? await healthRes.json().catch(() => null) : null;
         if (healthJson?.local_preview) {
@@ -167,7 +170,16 @@ export default function SignupPage() {
             Set your city, dietary rule, and allergies once so every recommendation checks your safety automatically.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div className="mt-5">
+            <ContinueWithGoogleButton
+              nextPath="/genie"
+              mode="signup"
+              disabled={loading}
+              onError={setError}
+            />
+          </div>
+
+          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="signup-name" className="mb-1.5 block text-xs font-semibold">

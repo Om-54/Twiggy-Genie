@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { needsGoogleProfileOnboarding } from '@/lib/auth/oauth';
 import { resolveRequestAuth } from '@/lib/auth/session';
 import { ProfileUpdateSchema } from '@/lib/commerce/validation';
 import { createSupabaseAdminClient, hasPrivilegedDbAccess } from '@/lib/database/supabase';
@@ -71,7 +72,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: true, profile: inserted });
     }
 
-    return NextResponse.json({ ok: true, profile: data });
+    return NextResponse.json({
+      ok: true,
+      profile: data,
+      needs_onboarding: needsGoogleProfileOnboarding(auth.user, data as ProfileRow),
+    });
   } catch (err) {
     return errorResponse(err);
   }
@@ -210,10 +215,29 @@ async function handleProfileUpdate(request: Request) {
       }
     }
 
+    const isEval = Boolean(existingProfile?.is_eval || auth.user.user_metadata?.is_eval);
+    const isGoogleOnboardingPending =
+      auth.user.app_metadata?.provider === 'google' &&
+      auth.user.user_metadata?.onboarding_completed !== true;
+    if (hasPrivilegedDbAccess() && !isEval && isGoogleOnboardingPending) {
+      try {
+        const admin = createSupabaseAdminClient();
+        await admin.auth.admin.updateUserById(auth.user.id, {
+          user_metadata: {
+            ...(auth.user.user_metadata ?? {}),
+            onboarding_completed: true,
+          },
+        });
+      } catch {
+        // Non-blocking if running without service-role auth admin in tests/local preview
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       profile: updated,
       passportsInvalidated: Boolean(cart?.id),
+      needs_onboarding: false,
     });
   } catch (err) {
     return errorResponse(err);

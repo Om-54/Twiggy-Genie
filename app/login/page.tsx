@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, Lock, Sparkles } from 'lucide-react';
+import { ContinueWithGoogleButton } from '@/components/auth/ContinueWithGoogleButton';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { Button, Card, Input, StatusPill } from '@/components/ui/primitives';
 import { createSupabaseBrowserClient } from '@/lib/database/supabase-browser';
@@ -12,14 +13,32 @@ import { createSupabaseBrowserClient } from '@/lib/database/supabase-browser';
 function LoginFormInner() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get('next') || '/genie';
+  const safeNext =
+    nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/\\')
+      ? nextPath
+      : '/genie';
+  const oauthErrorCode = searchParams.get('error');
+  const oauthErrorMsg = searchParams.get('message');
+  const initialOAuthError =
+    oauthErrorCode === 'oauth_cancelled'
+      ? 'Google sign-in was cancelled before completing authorization.'
+      : oauthErrorCode === 'oauth_invalid_callback'
+        ? 'Invalid or expired sign-in callback. Please try again.'
+        : oauthErrorCode === 'oauth_exchange_failed'
+          ? 'Unable to complete Google sign-in session. Please try again or use email login.'
+          : oauthErrorCode === 'oauth_provider_error'
+            ? oauthErrorMsg || 'Google authentication returned an error. Please try again.'
+            : null;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialOAuthError);
   const [loading, setLoading] = useState(false);
+  const hasPublicSupabase = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const [localPreview, setLocalPreview] = useState(false);
 
   useEffect(() => {
+    if (hasPublicSupabase) return;
     let active = true;
     fetch('/api/health')
       .then((res) => res.json())
@@ -32,7 +51,7 @@ function LoginFormInner() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasPublicSupabase]);
 
   async function handleDemoLogin() {
     setError(null);
@@ -66,7 +85,7 @@ function LoginFormInner() {
     setLoading(true);
     try {
       let useLocalPreview = localPreview;
-      if (!useLocalPreview) {
+      if (!useLocalPreview && !hasPublicSupabase) {
         const healthRes = await fetch('/api/health').catch(() => null);
         const healthJson = healthRes?.ok ? await healthRes.json().catch(() => null) : null;
         if (healthJson?.local_preview) {
@@ -161,6 +180,15 @@ function LoginFormInner() {
           Continue ordering with Genie or track your simulated deliveries.
         </p>
 
+        <div className="mt-5">
+          <ContinueWithGoogleButton
+            nextPath={safeNext}
+            mode="login"
+            disabled={loading}
+            onError={setError}
+          />
+        </div>
+
         {localPreview && (
           <div className="mt-4 rounded-2xl border border-[#F3B64C] bg-[#FFF5E2] p-4">
             <p className="text-xs font-bold uppercase tracking-wider text-[#20251F]">
@@ -183,7 +211,7 @@ function LoginFormInner() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" data-care-target="login-form">
           <div>
             <label htmlFor="login-email" className="mb-1.5 block text-xs font-bold text-[#20251F]">
               Email address
