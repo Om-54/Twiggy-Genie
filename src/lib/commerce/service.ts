@@ -341,11 +341,73 @@ export async function searchRestaurantsAndDishes(
     else dishesByRestaurant.set(dish.restaurant_id, [dish]);
   }
 
-  const queryLower = params.query?.trim().toLowerCase() ?? '';
-  const normalizedParamCuisine = params.cuisine
-    ? normalizeCuisineOrInferFromQuery(params.cuisine) ?? params.cuisine.trim()
-    : '';
+  const rawQueryLower = params.query?.trim().toLowerCase() ?? '';
+  const queryNoiseWords = new Set([
+    'breakfast',
+    'lunch',
+    'dinner',
+    'supper',
+    'snacks',
+    'snack',
+    'meal',
+    'meals',
+    'food',
+    'foods',
+    'dish',
+    'dishes',
+    'veg',
+    'vegetarian',
+    'jain',
+    'eggetarian',
+    'nonveg',
+    'non-veg',
+    'light',
+    'something',
+    'nice',
+    'anything',
+    'recommend',
+    'recommendations',
+    'options',
+    'please',
+    'order',
+  ]);
+  const queryTokens = rawQueryLower.split(/\s+/).filter(Boolean);
+  const queryOnlyNoise =
+    queryTokens.length > 0 && queryTokens.every((t) => queryNoiseWords.has(t));
+  const queryLower = queryOnlyNoise ? '' : rawQueryLower;
+
+  const rawCuisineLower = params.cuisine?.trim().toLowerCase() ?? '';
+  const inferredCuisine = params.cuisine ? normalizeCuisineOrInferFromQuery(params.cuisine) : null;
+  const nonCuisineDescriptors = new Set([
+    'breakfast',
+    'lunch',
+    'dinner',
+    'supper',
+    'snacks',
+    'snack',
+    'meal',
+    'meals',
+    'food',
+    'veg',
+    'vegetarian',
+    'jain',
+    'eggetarian',
+    'nonveg',
+    'non-veg',
+    'spicy',
+    'light',
+    'quick',
+    'fast',
+    'indian',
+  ]);
+  const normalizedParamCuisine = inferredCuisine
+    ? inferredCuisine
+    : rawCuisineLower && nonCuisineDescriptors.has(rawCuisineLower)
+      ? ''
+      : params.cuisine?.trim() ?? '';
   const cuisineLower = normalizedParamCuisine.toLowerCase();
+  const effectiveJainOnly =
+    Boolean(params.jainOnly) || rawCuisineLower === 'jain' || queryTokens.includes('jain');
   const openOnly = params.openOnly ?? true;
 
   const restaurantMatches: SearchRestaurantMatch[] = [];
@@ -367,7 +429,7 @@ export async function searchRestaurantsAndDishes(
 
     const matchingDishesForRest: SearchDishMatch[] = [];
     for (const dish of restDishes) {
-      if (params.jainOnly && !dish.jain_friendly) continue;
+      if (effectiveJainOnly && !dish.jain_friendly) continue;
       if (params.minSpiceLevel !== undefined && dish.spice_level < params.minSpiceLevel) continue;
       if (params.maxSpiceLevel !== undefined && dish.spice_level > params.maxSpiceLevel) continue;
 

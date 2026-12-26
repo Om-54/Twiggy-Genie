@@ -3,6 +3,7 @@ import {
   createLocalPreviewSupabaseClient,
   LOCAL_DEMO_USER,
 } from '@/lib/database/local-preview-store';
+import { searchRestaurantsAndDishes } from '@/lib/commerce/service';
 import { isLocalPreviewEnabled } from '@/lib/database/preview-mode';
 import { GET as localAuthGet } from '@/app/api/local/auth/route';
 
@@ -64,5 +65,43 @@ describe('Isolated Local Preview Mode Fail-Closed Guardrails & RLS Emulation', (
 
     const { error: rpcErr } = await client.rpc('place_order_atomic', {});
     expect(rpcErr).not.toBeNull();
+  });
+
+  it('normalizes non-culinary meal descriptors without false zero-match rejections while preserving literal queries', async () => {
+    const prevFlag = process.env.TWIGGY_LOCAL_PREVIEW;
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    process.env.TWIGGY_LOCAL_PREVIEW = 'true';
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+    try {
+      const dinnerRes = await searchRestaurantsAndDishes(null, {
+        city: 'Bengaluru',
+        diet: 'veg',
+        excludeAllergens: ['dairy'],
+        cuisine: 'Dinner',
+        maxBudgetRupees: 350,
+      });
+      expect(dinnerRes.topMatchingDishes.length).toBeGreaterThan(0);
+
+      const jainLunchRes = await searchRestaurantsAndDishes(null, {
+        city: 'Mumbai',
+        diet: 'jain',
+        query: 'light lunch',
+      });
+      expect(jainLunchRes.topMatchingDishes.length).toBeGreaterThan(0);
+      expect(jainLunchRes.topMatchingDishes.every((d) => d.dish.jain_friendly)).toBe(true);
+
+      const missingKitchen = await searchRestaurantsAndDishes(null, {
+        city: 'Bengaluru',
+        diet: 'nonveg',
+        excludeAllergens: ['peanut'],
+        query: 'Spice House 7',
+      });
+      expect(missingKitchen.topMatchingDishes.length).toBe(0);
+    } finally {
+      if (prevFlag !== undefined) process.env.TWIGGY_LOCAL_PREVIEW = prevFlag;
+      else delete process.env.TWIGGY_LOCAL_PREVIEW;
+      if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    }
   });
 });

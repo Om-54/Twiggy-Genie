@@ -26,13 +26,40 @@ import { CommerceError } from '@/lib/guardrails/errors';
 import { redactSecrets } from '@/lib/guardrails/sanitizer';
 
 /**
- * Strips redundant duplicated `checks` arrays inside SafetyPassport JSON when serializing
- * into MCP `content[0].text` (preserving `passedChecks`/`failedChecks`/`warningChecks`
- * and full typed `structuredContent`) to reduce LLM prompt bloat (~60% fewer tokens).
+ * Strips verbose/redundant diagnostic fields (`checks`, `hashes`, `disclaimer`, `assumption`,
+ * `passedChecks`) and condenses nested `sampleCompatibleDishes` clones inside MCP `content[0].text`
+ * (while keeping `structuredContent` 100% intact for typed MCP clients and UI cards) so LLM calls
+ * stay lean, fast, and comfortably within free-tier TPM quotas.
  */
+const OMITTED_MCP_TEXT_KEYS = new Set([
+  'checks',
+  'hashes',
+  'disclaimer',
+  'assumption',
+  'passedChecks',
+]);
+
 function compactMcpTextValue(value: unknown, key?: string): unknown {
-  if (key === 'checks' && Array.isArray(value)) {
+  if (key && OMITTED_MCP_TEXT_KEYS.has(key)) {
     return undefined;
+  }
+  if (key === 'sampleCompatibleDishes' && Array.isArray(value)) {
+    return value.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const entry = item as {
+        dish?: { id?: string; name?: string; price?: number; spice_level?: number };
+        safetyPassport?: { eta?: { totalEtaMinutes?: number } };
+      };
+      return entry.dish
+        ? {
+            id: entry.dish.id,
+            name: entry.dish.name,
+            price: entry.dish.price,
+            spice_level: entry.dish.spice_level,
+            eta_min: entry.safetyPassport?.eta?.totalEtaMinutes,
+          }
+        : compactMcpTextValue(item);
+    });
   }
   if (Array.isArray(value)) {
     return value.map((item) => compactMcpTextValue(item));
@@ -40,7 +67,7 @@ function compactMcpTextValue(value: unknown, key?: string): unknown {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === 'checks' && Array.isArray(v)) continue;
+      if (OMITTED_MCP_TEXT_KEYS.has(k)) continue;
       out[k] = compactMcpTextValue(v, k);
     }
     return out;
@@ -148,8 +175,20 @@ export function registerTwiggyMcpTools(server: McpServer, auth: AuthContext): vo
         'Search open restaurants and matching dishes in the user city with deterministic Safety Passport checks. Automatically includes Pareto Smart Rescue alternatives when zero exact matches exist.',
       inputSchema: z.object({
         city: CitySchema.optional().describe('Target city (defaults to authenticated user city).'),
-        cuisine: z.string().trim().max(60).optional().describe('Filter by cuisine name.'),
-        query: z.string().trim().max(120).optional().describe('Dish name or restaurant keyword.'),
+        cuisine: z
+          .string()
+          .trim()
+          .max(60)
+          .optional()
+          .describe(
+            'Optional dataset cuisine filter: South Indian, Chinese, Biryani, Street Food, Healthy, Desserts, North Indian, or Seafood. Never pass meal periods (breakfast/lunch/dinner) or diet names (veg/jain).'
+          ),
+        query: z
+          .string()
+          .trim()
+          .max(120)
+          .optional()
+          .describe('Specific dish name (e.g. biryani, dosa, paneer) or exact restaurant name. Omit generic words like dinner/lunch/food.'),
         open_only: z.boolean().optional().default(true).describe('Only return open kitchens.'),
         max_price_band: z.number().int().min(1).max(4).optional(),
         max_budget: z.number().int().positive().optional().describe('Maximum dish price in INR.'),
