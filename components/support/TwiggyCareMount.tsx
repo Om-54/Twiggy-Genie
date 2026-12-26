@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { TwiggyCareIcon } from './TwiggyCareIcon';
@@ -8,6 +8,15 @@ import { TwiggyCareIcon } from './TwiggyCareIcon';
 const LazyTwiggyCareWidget = dynamic(() => import('./TwiggyCareWidget'), {
   ssr: false,
 });
+
+const noopSubscribe = () => () => {};
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false
+  );
+}
 
 function hasSavedActiveGuide(): boolean {
   if (typeof window === 'undefined') return false;
@@ -20,24 +29,32 @@ function hasSavedActiveGuide(): boolean {
 
 /**
  * Lightweight mount for Twiggy Care across screens.
- * Defers loading the interactive chat chunk until the customer opens Twiggy Care
- * or resumes an active "Show me how" guided tour.
+ * Waits for client hydration (so early clicks never hit an unhydrated SSR button),
+ * prefetches the interactive chat chunk cleanly after mount, and renders Twiggy Care.
  */
 export function TwiggyCareMount() {
   const pathname = usePathname() || '/';
+  const hydrated = useIsHydrated();
   const [activated, setActivated] = useState(false);
   const [resumedFromGuide, setResumedFromGuide] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
 
   useEffect(() => {
+    if (!hydrated) return;
     const rafId = requestAnimationFrame(() => {
       if (hasSavedActiveGuide()) {
         setResumedFromGuide(true);
         setActivated(true);
       }
+      // Warm up the Care widget chunk silently once hydrated so first click opens immediately
+      void import('./TwiggyCareWidget');
     });
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [hydrated]);
+
+  if (!hydrated) {
+    return null;
+  }
 
   const launcherOffsetClass =
     pathname.startsWith('/genie') || pathname.startsWith('/restaurants') || pathname === '/cart'

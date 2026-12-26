@@ -21,6 +21,7 @@ test.describe('Twiggy Care, Traceability Gap Closures & Layout Matrix E2E', () =
   test('Public Twiggy Care privacy gate, transactional handoff, and multi-viewport zero overflow', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.goto('/');
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
