@@ -69,8 +69,10 @@ function summarizeOutput(output: unknown): string {
 
 export function ToolCallTraceAccordion({
   parts,
+  latencyMs,
 }: {
   parts: ToolTracePart[];
+  latencyMs?: number;
 }) {
   const [open, setOpen] = useState(false);
   if (parts.length === 0) return null;
@@ -81,13 +83,18 @@ export function ToolCallTraceAccordion({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="flex min-h-[36px] w-full cursor-pointer items-center justify-between px-3 py-1.5 text-left font-semibold text-[#555952] transition hover:text-[#20251F]"
+        className="flex min-h-[36px] w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left font-semibold text-[#555952] transition hover:text-[#20251F]"
       >
         <span className="flex items-center gap-2">
           <Terminal className="h-3.5 w-3.5 text-[#214E3A]" aria-hidden="true" />
           <span>
             Verified {parts.length} backend check{parts.length > 1 ? 's' : ''} (MCP Tool Trace)
           </span>
+          {typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs > 0 && (
+            <span className="rounded-full bg-[#EFEAE0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#555952] tabular-nums">
+              {latencyMs >= 1000 ? `${(latencyMs / 1000).toFixed(1)}s` : `${Math.round(latencyMs)}ms`}
+            </span>
+          )}
         </span>
         {open ? (
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />

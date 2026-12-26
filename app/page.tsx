@@ -60,33 +60,36 @@ export default function LandingPage() {
       <section className="relative overflow-hidden border-b border-[#E5DFD5]/80">
         <HeroVideoBackdrop />
 
-        <main className="relative z-10 mx-auto max-w-[1600px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-14">
+        <main className="relative z-10 mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
             <div className="min-w-0 space-y-5 lg:col-span-7 animate-fade-in">
-              <StatusPill tone="pass">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Allergen &amp; Diet Checked on Every Dish
-              </StatusPill>
+              <div className="rounded-3xl border border-white/80 bg-[#FAF8F4]/86 p-4 shadow-[0_8px_32px_rgba(32,37,31,0.07)] backdrop-blur-md sm:p-6">
+                <StatusPill tone="pass">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Allergen &amp; Diet Checked on Every Dish
+                </StatusPill>
 
-              <h1 className="break-words font-display text-3xl font-extrabold tracking-tight text-[#20251F] sm:text-5xl lg:leading-[1.08]">
-                Indian food ordered your way — with{' '}
-                <span className="text-[#E85D2A]">deterministic receipts</span>, not guesses.
-              </h1>
+                <h1 className="mt-4 break-words font-display text-3xl font-extrabold tracking-tight text-[#20251F] sm:text-5xl lg:leading-[1.08]">
+                  Indian food ordered your way — with{' '}
+                  <span className="text-[#C44517]">deterministic receipts</span>, not guesses.
+                </h1>
 
-              <p className="max-w-2xl text-base leading-relaxed text-[#20251F]/80 sm:text-lg">
-                Browse 120 kitchens across six cities or tell Genie what you crave in English
-                or Hinglish. Every dish verifies dietary rules, listed allergens, real
-                delivery ETA, and exact zero-fee totals before you confirm.
-              </p>
+                <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#20251F]/90 sm:text-lg">
+                  Browse 120 kitchens across six cities or tell Genie what you crave in English
+                  or Hinglish. Every dish verifies dietary rules, listed allergens, real
+                  delivery ETA, and exact zero-fee totals before you confirm.
+                </p>
+              </div>
 
               {/* Instant City + Food Search Entry Pill */}
               <form
                 onSubmit={handleInstantDiscover}
-                className="rounded-2xl border border-[#D8D0C3] bg-white/95 p-2 shadow-md backdrop-blur-xs transition-all duration-200 focus-within:border-[#E85D2A] focus-within:ring-2 focus-within:ring-[#E85D2A]/20"
+                data-care-target="landing-search"
+                className="rounded-2xl border border-[#D8D0C3] bg-white/95 p-2 shadow-md backdrop-blur-xs transition-all duration-200 focus-within:border-[#C44517] focus-within:ring-2 focus-within:ring-[#C44517]/20"
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-2 rounded-xl bg-[#FAF8F4] px-3 py-2 sm:w-44">
-                    <MapPin className="h-4 w-4 shrink-0 text-[#E85D2A]" aria-hidden="true" />
+                    <MapPin className="h-4 w-4 shrink-0 text-[#C44517]" aria-hidden="true" />
                     <label htmlFor="hero-city" className="sr-only">
                       Select city
                     </label>
@@ -152,17 +155,17 @@ export default function LandingPage() {
                   className={buttonVariants({
                     variant: 'outline',
                     size: 'lg',
-                    className: 'bg-white/90 backdrop-blur-xs',
+                    className: 'bg-white/95 backdrop-blur-xs',
                   })}
                 >
-                  <Store className="h-4 w-4 text-[#E85D2A]" aria-hidden="true" />
+                  <Store className="h-4 w-4 text-[#C44517]" aria-hidden="true" />
                   Explore {city} Kitchens
                 </Link>
               </div>
 
               {/* Quick Operating Cities */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#555952]">
+                <span className="rounded-full bg-[#FAF8F4]/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#20251F]">
                   Cities:
                 </span>
                 {CITIES.map((c) => (
@@ -172,7 +175,7 @@ export default function LandingPage() {
                     className={`inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 ${
                       city === c
                         ? 'border-[#20251F] bg-[#20251F] text-white shadow-xs'
-                        : 'border-[#E5DFD5] bg-white/90 text-[#20251F] hover:border-[#E85D2A] hover:text-[#B84014]'
+                        : 'border-[#E5DFD5] bg-white/95 text-[#20251F] hover:border-[#C44517] hover:text-[#B84014]'
                     }`}
                   >
                     {c}

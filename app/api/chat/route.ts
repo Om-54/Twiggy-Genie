@@ -94,6 +94,7 @@ async function startModelTurnWithPrecommitCheck(params: {
   }) => Promise<void>;
   onCleanupClient: () => Promise<void>;
 }): Promise<BufferedTurnResult | BufferedTurnRateLimited | BufferedTurnFailed> {
+  const turnStartedAt = Date.now();
   let capturedError: unknown = null;
 
   const result = streamText({
@@ -139,7 +140,11 @@ async function startModelTurnWithPrecommitCheck(params: {
   const uiStream = result.toUIMessageStream({
     messageMetadata: ({ part }) =>
       part.type === 'finish'
-        ? { usage: part.totalUsage, model: params.modelId }
+        ? {
+            usage: part.totalUsage,
+            model: params.modelId,
+            latencyMs: Date.now() - turnStartedAt,
+          }
         : undefined,
   });
 
