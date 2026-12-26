@@ -18,7 +18,7 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
-    include: ['tests/{unit,integration,usp,acceptance}/**/*.test.ts?(x)'],
+    include: ['tests/{unit,integration,usp,acceptance,support}/**/*.test.ts?(x)'],
     exclude: ['tests/e2e/**', 'node_modules/**'],
   },
 });
