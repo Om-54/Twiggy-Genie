@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   LogOut,
   Menu,
@@ -22,7 +22,6 @@ export function AppHeader({
   cartCount?: number;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -67,8 +66,7 @@ export function AppHeader({
         await supabase.auth.signOut();
       }
       setUserEmail(null);
-      router.push('/');
-      router.refresh();
+      window.location.assign(new URL('/', window.location.origin).href);
     } catch {
       // Ignore
     }
@@ -109,6 +107,7 @@ export function AppHeader({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={item.href === '/restaurants'}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
                   active
                     ? 'bg-[#FFF0E5] text-[#9A3412]'

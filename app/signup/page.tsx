@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ShieldCheck, Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { Button, Card, Input, Select, StatusPill } from '@/components/ui/primitives';
@@ -20,7 +19,6 @@ const CANONICAL_ALLERGENS = [
 ] as const;
 
 export default function SignupPage() {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -94,8 +92,7 @@ export default function SignupPage() {
           setError(json.message ?? 'Unable to create local preview account.');
           return;
         }
-        router.push('/genie');
-        router.refresh();
+        window.location.assign(new URL('/genie', window.location.origin).href);
         return;
       }
 
@@ -139,8 +136,7 @@ export default function SignupPage() {
           }),
         });
 
-        router.push('/genie');
-        router.refresh();
+        window.location.assign(new URL('/genie', window.location.origin).href);
         return;
       }
 

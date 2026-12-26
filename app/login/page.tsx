@@ -2,14 +2,13 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { Button, Card, Input, StatusPill } from '@/components/ui/primitives';
 import { createSupabaseBrowserClient } from '@/lib/database/supabase-browser';
 
 function LoginFormInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get('next') || '/genie';
 
@@ -52,8 +51,7 @@ function LoginFormInner() {
         nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/\\')
           ? nextPath
           : '/genie';
-      router.push(safeNext);
-      router.refresh();
+      window.location.assign(new URL(safeNext, window.location.origin).href);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start local demo session.');
     } finally {
@@ -108,8 +106,7 @@ function LoginFormInner() {
         nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.startsWith('/\\')
           ? nextPath
           : '/genie';
-      router.push(safeNext);
-      router.refresh();
+      window.location.assign(new URL(safeNext, window.location.origin).href);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in right now.');
     } finally {
