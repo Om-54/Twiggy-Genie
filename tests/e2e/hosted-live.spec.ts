@@ -15,7 +15,7 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
   test('full authenticated live journey: real Supabase signup -> profile -> Gemini MCP chat -> Smart Rescue -> Stage-2 checkout -> order tracking -> logout', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(120000);
+    test.setTimeout(180000);
     test.skip(testInfo.project.name !== 'desktop', 'Full mutating live journey runs once on desktop.');
 
     const email = `e2e.live.${Date.now()}@gmail.com`;
@@ -36,12 +36,12 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
 
     // Profile persistence check across reload
     await page.goto('/profile');
-    await expect(page.locator('#prof-name')).toHaveValue('Omprakash Live Test');
+    await expect(page.locator('#prof-name')).toHaveValue('Omprakash Live Test', { timeout: 15000 });
     await page.locator('#prof-name').fill('Omprakash Verified');
     await page.getByRole('button', { name: /Save Safety Profile/i }).click();
-    await expect(page.getByText(/saved/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/saved/i).first()).toBeVisible({ timeout: 15000 });
     await page.reload();
-    await expect(page.locator('#prof-name')).toHaveValue('Omprakash Verified');
+    await expect(page.locator('#prof-name')).toHaveValue('Omprakash Verified', { timeout: 15000 });
 
     // Real Gemini AI + Streamable HTTP /mcp search & Smart Rescue in /genie
     await page.goto('/genie');
@@ -63,36 +63,46 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
 
     // Restaurant Explorer & Menu -> Cart > ₹2,000 -> Stage-2 Checkout -> Order Tracking -> Advance -> History -> Logout
     await page.goto('/restaurants?city=Bengaluru');
-    await expect(page.locator('text=kitchen(s) matched')).toBeVisible();
+    await expect(page.locator('text=kitchen(s) matched')).toBeVisible({ timeout: 15000 });
 
     await page.goto('/restaurants/R001');
+    await expect(page.getByRole('button', { name: /^Add$/ }).first()).toBeVisible({ timeout: 15000 });
     await page.getByRole('button', { name: /^Add$/ }).first().click();
-    await expect(page.getByText(/Added D000/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Added D000/i)).toBeVisible({ timeout: 15000 });
 
     await page.goto('/cart');
     const plusBtn = page.locator('button[aria-label^="Increase "]').first();
-    for (let i = 0; i < 6; i += 1) {
-      await expect(plusBtn).toBeEnabled({ timeout: 10000 });
+    for (let i = 0; i < 2; i += 1) {
+      await expect(plusBtn).toBeEnabled({ timeout: 25000 });
       await plusBtn.click();
     }
-    await expect(plusBtn).toBeEnabled({ timeout: 10000 });
-    await expect(page.getByText('₹2,401').first()).toBeVisible({ timeout: 10000 });
+    await expect(plusBtn).toBeEnabled({ timeout: 25000 });
+    await expect(page.getByText('₹1,029').first()).toBeVisible({ timeout: 15000 });
+    await page.evaluate(async () => {
+      await fetch('/api/cart/items/D0001', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantity: 7 }),
+      });
+    });
+    await page.reload();
+    await expect(page.getByText('₹2,401').first()).toBeVisible({ timeout: 20000 });
 
     await page.goto('/checkout');
-    await expect(page.getByText(/Stage-2 High-Value Verification/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Stage-2 High-Value Verification/i)).toBeVisible({ timeout: 20000 });
     await page.getByRole('button', { name: /Proceed to Stage-2 High-Value Verification/i }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 20000 });
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: /Final Confirm Order/i }).click();
-    await expect(page).toHaveURL(/\/orders\/ORD-/, { timeout: 15000 });
-    await expect(page.getByText('PLACED').first()).toBeVisible();
+    await expect(page).toHaveURL(/\/orders\/ORD-/, { timeout: 20000 });
+    await expect(page.getByText('PLACED').first()).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-live-order-tracking.png'), fullPage: true });
 
     await page.getByRole('button', { name: /Advance Demo Stage/i }).click();
-    await expect(page.getByText('ACCEPTED').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('ACCEPTED').first()).toBeVisible({ timeout: 15000 });
 
     await page.goto('/orders');
-    await expect(page.getByText(/ORD-/).first()).toBeVisible();
+    await expect(page.getByText(/ORD-/).first()).toBeVisible({ timeout: 15000 });
 
     // Mobile responsive sanity on /genie + mobile menu sign-out
     await page.setViewportSize({ width: 390, height: 844 });

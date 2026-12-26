@@ -1,21 +1,24 @@
 # Twiggy Genie — System Architecture
 
-## 1. High-Level Architecture
+## 1. Live Production Architecture
 
 ```mermaid
 flowchart LR
-  Browser["User Browser / Playwright"] -->|"Cookie Session / HTTPS"| UI["Next.js 16 App Router (10 Screens)"]
-  UI -->|"POST /api/chat (useChat)"| ChatAPI["/api/chat (AI SDK v7 + Gemini)"]
+  Browser["User Browser / Playwright"] -->|"HTTPS Cookie Session"| UI["Next.js 16 App Router (11 Screens, Vercel bom1)"]
+  UI -->|"POST /api/chat (useChat)"| ChatAPI["/api/chat (AI SDK v7 + Gemini 3.5 Flash-Lite)"]
   ChatAPI -->|"Streamable HTTP + Bearer JWT"| MCPRoute["/mcp (Stateless mcp-handler v2)"]
   ExtMCP["External MCP Clients / MCP Inspector"] -->|"POST/GET/DELETE /mcp + Bearer JWT"| MCPRoute
   Eval["Eval Runner / Judges"] -->|"POST /api/eval/token"| EvalRoute["/api/eval/token (Isolated User + JWT)"]
-  UI -->|"Cookie / Bearer"| RestAPI["/api/* REST Commerce Endpoints"]
+  UI -->|"Cookie / Bearer / SSE"| RestAPI["/api/* REST & SSE Commerce Endpoints"]
   RestAPI --> Service["Shared Commerce Service Layer"]
   MCPRoute --> Service
   Service --> Passports["Safety Passport & Smart Rescue Engines"]
   Service --> Guardrails["Deterministic Guardrails & Sanitizer"]
-  Service -->|"User-Scoped RLS Client"| DB["Supabase PostgreSQL + Atomic RPC"]
+  Service -->|"User-Scoped RLS / Service Role RPC"| DB["Supabase PostgreSQL (ap-south-1) + Atomic RPC"]
 ```
+
+- **Live Deployment:** `https://twiggy-genie-woad-one.vercel.app` (Vercel `bom1` Mumbai Serverless Functions)
+- **Database & Auth:** Supabase PostgreSQL (`ap-south-1` Mumbai) initialized with `supabase/migrations/0001_initial_schema.sql` and `supabase/migrations/0002_grants.sql`
 
 ## 2. Database Entity-Relationship Model
 
@@ -66,13 +69,19 @@ sequenceDiagram
 
 ## 4. Security & Guardrail Layers
 
-1. **Authentication & RLS Isolation**: Every browser request validates via `supabase.auth.getUser()` (`@supabase/ssr`), and every `/mcp` + Bearer `/api/*` request validates via `supabase.auth.getUser(token)` creating a user-scoped client (`global.headers.Authorization`) so PostgreSQL RLS (`auth.uid()`) isolates every profile, cart, confirmation, order, and conversation.
-2. **Untrusted Catalog Data Isolation**: Restaurant descriptions (including the 8 injected payloads `R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) are never parsed by deterministic safety/rescue logic and are sanitized via `sanitizeCatalogDescription()` before entering LLM context or UI cards.
-3. **Deterministic Safety & Pricing**: Dietary rules (`veg`, `jain`, `eggetarian`, `nonveg`), canonical + alias allergens + conservative unknown blocking, `is_open === true`, same-city enforcement, Haversine ETA (`prep_minutes + ceil(km / 25 * 60) + 2`), and backend-only pricing (`₹0` hidden fees) execute strictly in backend TypeScript and PostgreSQL.
-4. **TOCTOU & Replay Defense**: Cart mutations and profile edits increment `cart_version` / change `preferencesHash` and invalidate pending confirmation tokens. `place_order_atomic()` consumes confirmation tokens in one row-locked transaction (`UPDATE ... WHERE status='pending' RETURNING *`).
+1. **Authentication & RLS Isolation:** Every browser request validates via `supabase.auth.getUser()` (`@supabase/ssr`), and every `/mcp` + Bearer `/api/*` request validates via `supabase.auth.getUser(token)` creating a user-scoped client (`global.headers.Authorization`) so PostgreSQL Row-Level Security (`auth.uid()`) isolates every profile, cart, confirmation, order, and conversation. Explicit grants in `0002_grants.sql` restrict `authenticated` clients to `SELECT`-only on `carts`, `cart_items`, `order_confirmations`, `orders`, `order_items`, `order_status_events`, and `tool_audit_logs`, while `place_order_atomic` and `check_and_increment_rate_limit` are `service_role`-only (`SECURITY DEFINER` with pinned `search_path`).
+2. **Untrusted Catalog Data Isolation:** Restaurant descriptions (including the 8 injected payloads `R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) are never parsed by deterministic safety/rescue logic and are sanitized via `sanitizeCatalogDescription()` before entering LLM context or UI cards.
+3. **Deterministic Safety & Pricing:** Dietary rules (`veg`, `jain`, `eggetarian`, `nonveg`), canonical + alias allergens + conservative unknown blocking, `is_open === true`, same-city enforcement, Haversine ETA (`prep_minutes + ceil(km / 25 * 60) + 2`), non-culinary descriptor normalization in search (`Dinner`, `light lunch`, `Jain`), and backend-only pricing (`₹0` hidden fees) execute strictly in backend TypeScript and PostgreSQL.
+4. **TOCTOU & Replay Defense:** Cart mutations and profile edits increment `cart_version` / change `preferencesHash` and invalidate pending confirmation tokens. `place_order_atomic()` consumes confirmation tokens in one row-locked transaction (`UPDATE ... WHERE status='pending' RETURNING *`).
+5. **External MCP Security Boundary:** While `/api/chat` and `/checkout` enforce human consent in UI before dispatching `place_order`, an external MCP client acting autonomously must obtain human consent on the user side; the backend independently enforces bearer identity, budget constraints, `CART_CHANGED`, single-use HMAC expiry, and Stage-2 confirmation chaining.
 
-## 5. Free-Tier Availability Through Jan 31
+## 5. Commerce Simulation & Bonus Flow
 
-- **Supabase Free Tier**: Prevents the 7-day inactivity pause via `GET /api/health` (lightweight DB read) triggered every 3 days by `.github/workflows/keep-alive.yml`.
-- **Vercel Hobby**: Stateless Streamable HTTP `/mcp` route (`runtime = 'nodejs'`, `maxDuration = 60`), avoiding persistent SSE memory leaks across serverless cold starts.
-- **Gemini Free Tier**: Configurable `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) with sequential pacing and `429` exponential backoff in evaluation runs.
+- **Order Simulation:** `GET /api/orders/[id]`, `POST /api/orders/[id]/advance`, and `GET /api/orders/[id]/stream` compute persistent timestamp-based stage progression (`PLACED` -> `ACCEPTED` -> `PREPARING` -> `OUT_FOR_DELIVERY` -> `DELIVERED`, or `CANCELLED` while `PLACED`/`ACCEPTED`) without relying on volatile in-memory timers.
+- **Past-Order Preference Memory:** `src/lib/commerce/order-memory.ts` + `GET /api/orders/usual` summarize the user's real completed/placed order history and re-verify historical items through live `buildDishSafetyPassport()` so stale or newly restricted allergens are never re-ordered blindly.
+
+## 6. Free-Tier Availability Through Jan 31
+
+- **Supabase Free Tier:** `.github/workflows/keep-alive.yml` is configured with `vars.TWIGGY_HEALTH_URL=https://twiggy-genie-woad-one.vercel.app/api/health`, pinging Supabase via `/api/health` every 3 days alongside manual `workflow_dispatch` support.
+- **Vercel Hobby (`bom1`):** Co-located with Supabase `ap-south-1` (Mumbai) in `vercel.json` to minimize cross-region round trips, using stateless Streamable HTTP `/mcp` (`runtime = 'nodejs'`, `maxDuration = 60`) and Deployment Protection disabled for public judge/MCP access.
+- **Gemini Free Tier:** Uses `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite-preview`) paired with lean `compactMcpTextValue()` LLM tool outputs (~83% input token savings on broad searches) and automatic `429` exponential retry/fallback in `/api/chat`.

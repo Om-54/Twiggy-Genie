@@ -127,6 +127,6 @@ npm run reset:local
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `GOOGLE_GENERATIVE_AI_API_KEY`
    - `CONFIRMATION_HMAC_SECRET`
-2. Apply `supabase/migrations/0001_initial_schema.sql` in your Supabase SQL Editor.
+2. Apply `supabase/migrations/0001_initial_schema.sql` and `supabase/migrations/0002_grants.sql` in your Supabase SQL Editor.
 3. Run `npm run db:seed` to populate PostgreSQL with the exact 120 restaurants and 3,000 dishes.
 4. Start normally with `npm run dev` (without `TWIGGY_LOCAL_PREVIEW=true`). As soon as `NEXT_PUBLIC_SUPABASE_URL` and `GOOGLE_GENERATIVE_AI_API_KEY` are present, Twiggy Genie uses real Supabase PostgreSQL, Supabase Auth, and live Gemini function calling over `/mcp`.

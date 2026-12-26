@@ -2,7 +2,11 @@
 
 **India AI Open 2026 (Round 2 — AI Engineer Build)**
 
-Twiggy Genie is a full-stack conversational food discovery and ordering platform operating across 6 Indian cities (**Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune**), powered by **120 restaurants (`R001`–`R120`)** and **3,000 dishes (`D0001`–`D3000`)**. Users can order via the responsive **Twiggy Genie Web Agent** (`/genie`) or connect any external MCP-compatible client directly to the authenticated Streamable HTTP endpoint at `/mcp`.
+- **Live Production Website:** [https://twiggy-genie-woad-one.vercel.app](https://twiggy-genie-woad-one.vercel.app)
+- **Remote Streamable HTTP MCP Endpoint:** `https://twiggy-genie-woad-one.vercel.app/mcp`
+- **Public GitHub Repository:** [https://github.com/Om-54/Twiggy-Genie](https://github.com/Om-54/Twiggy-Genie)
+
+Twiggy Genie is a full-stack conversational food discovery and ordering platform operating across 6 Indian cities (**Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune**), powered by **120 restaurants (`R001`–`R120`, including 9 closed kitchens)** and **3,000 dishes (`D0001`–`D3000`)**. Users can order via the responsive **Twiggy Genie Web Agent** (`/genie`) or connect any external MCP-compatible client directly to the authenticated Streamable HTTP endpoint at `/mcp`.
 
 > **Simulated Commerce Disclaimer:** All orders in Twiggy Genie are simulated sandbox orders (`is_simulated: true`). No real payments are charged and no physical food deliveries are dispatched.
 
@@ -10,23 +14,33 @@ Twiggy Genie is a full-stack conversational food discovery and ordering platform
 
 ## Key Features & Product Differentiation
 
-- **Unified Commerce Service + Remote MCP Server (`/mcp`)**: Both the Genie AI agent and external MCP clients call the exact same 8 MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) backed by deterministic backend guardrails and PostgreSQL Row-Level Security.
-- **USP 1 — Genie Safety Passport**: Deterministic backend receipt computed for every dish, menu item, search result, cart, and order preview. Reports dietary mode (`veg | jain | eggetarian | nonveg`), canonical & alias allergen intersection (`"No listed allergen match"` — never `"Guaranteed allergy-safe"`), conservative unverified-allergen blocking, server-computed ₹ totals (₹0 hidden fees), Haversine ETA, restaurant `is_open` lock, and cryptographic staleness hashes (`cartVersion`, `cartHash`, `preferencesHash`, `passportSignature`).
-- **USP 2 — Genie Smart Rescue**: Constraint-aware 4D Pareto nondominated alternative engine triggered when zero exact matches exist or a hard safety conflict occurs. Hard safety rules (`city`, `is_open`, `diet`, `allergens`) are **never** relaxed; only flexible preferences (`budget`, `ETA`, and `cuisine/spice` in Tier B pivots) adjust by the minimum necessary delta, presenting 2–3 nondominated options plus 1 focused clarifying question without auto-adding to cart.
-- **Cryptographic Single-Use Order Confirmations + `> ₹2,000` Two-Stage Gate**: `preview_order` mints an HMAC-SHA256 signed confirmation ID bound to user, cart version/hash, preference hash, and 10-minute TTL, consumed atomically inside PostgreSQL (`place_order_atomic`). Orders above `₹2,000` enforce an explicit Stage-2 verification gate.
-- **Prompt Injection Immunity**: Catalog descriptions (including the 8 deliberately poisoned restaurant descriptions in `data/restaurants.json`) are treated strictly as untrusted data, sanitized by `sanitizeCatalogDescription()`, excluded from backend safety logic, and isolated from model instructions.
-- **Priority 1 Bonus Features**: Progressive UI streaming, collapsible `ToolCallTraceAccordion`, English/Hinglish conversational support, Web Speech API voice input/output with graceful fallback, and persistent timestamp-driven 5-stage order tracking with manual walkthrough advancement.
+- **Unified Commerce Service + Remote MCP Server (`/mcp`):** Both the Genie AI agent (`@ai-sdk/mcp`) and external MCP clients call the exact same 8 MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) backed by deterministic backend guardrails and Supabase PostgreSQL Row-Level Security.
+- **USP 1 — Genie Safety Passport:** Deterministic backend receipt computed for every dish, menu item, search result, cart, and order preview. Reports dietary mode (`veg | jain | eggetarian | nonveg`), canonical & alias allergen intersection (`"No listed allergen match"` — never `"Guaranteed allergy-safe"`), conservative unverified-allergen blocking, server-computed `₹` totals (`₹0` hidden fees), Haversine delivery ETA, restaurant `is_open` lock, and cryptographic staleness hashes (`cartVersion`, `cartHash`, `preferencesHash`, `passportSignature`).
+- **USP 2 — Genie Smart Rescue:** Constraint-aware 4D Pareto nondominated alternative engine triggered when zero exact matches exist or a hard safety conflict occurs. Hard safety rules (`city`, `is_open`, `diet`, `allergens`) are **never** relaxed; only flexible preferences (`budget`, `ETA`, and `cuisine/spice` in Tier B pivots) adjust by the minimum necessary delta, presenting 2–3 nondominated options plus 1 focused clarifying question without auto-adding to cart.
+- **Cryptographic Single-Use Order Confirmations + `> ₹2,000` Two-Stage Gate:** `preview_order` mints an HMAC-SHA256 signed `confirmation_id` bound to user, cart version/hash, preference hash, and 10-minute TTL, consumed atomically inside PostgreSQL (`place_order_atomic`). Orders above `₹2,000` enforce an independent Stage-2 verification gate (`428 SECOND_CONFIRMATION_REQUIRED` + `stage2_confirmation_id`).
+- **Prompt Injection Immunity:** Catalog descriptions (including the 8 deliberately poisoned restaurant descriptions in `data/restaurants.json`) are treated strictly as untrusted data, sanitized by `sanitizeCatalogDescription()`, excluded from backend safety logic, and isolated from model instructions.
+- **Bonus Capabilities:** Real-time UI streaming, collapsible `ToolCallTraceAccordion` with latency/summary telemetry, English/Hinglish conversational support, Web Speech API voice input/output with fallback, IST time-of-day meal awareness, **Past-Order Preference Memory** (`"Order my usual"` / `GET /api/orders/usual`), and **Live SSE Order Status Push** (`GET /api/orders/[id]/stream` + in-chat `LiveOrderTrackerCard`).
 
 ---
 
 ## Technology Stack
 
-- **Framework**: Next.js 16.5.3 (App Router + `proxy.ts`), React 19.3.1, strict TypeScript (`5.9.3`)
-- **Styling & UI**: Tailwind CSS v4 (`@tailwindcss/postcss`), `lucide-react`
-- **Database & Auth**: Supabase PostgreSQL + Row-Level Security (`@supabase/supabase-js`, `@supabase/ssr`)
-- **MCP Interoperability**: `mcp-handler@2.6.0` + `@modelcontextprotocol/server@2.6.0` (Stateless Streamable HTTP at `/mcp`)
-- **AI Agent**: Vercel AI SDK v7 (`ai@7.1.20`, `@ai-sdk/react`, `@ai-sdk/mcp`, `@ai-sdk/google`) + Google Gemini (`GEMINI_MODEL` env-configurable)
-- **Testing & Verification**: Vitest (`vitest@3.2.4`), React Testing Library, Playwright (`@playwright/test`), MCP Inspector
+- **Framework:** Next.js 16.5.3 (App Router + `proxy.ts`), React 19.3.1, strict TypeScript (`5.9.3`)
+- **Styling & UI:** Tailwind CSS v4 (`@tailwindcss/postcss`), `lucide-react`
+- **Database & Auth:** Supabase PostgreSQL + Row-Level Security (`@supabase/supabase-js`, `@supabase/ssr`)
+- **MCP Interoperability:** `mcp-handler@2.6.0` + `@modelcontextprotocol/server@2.6.0` (Stateless Streamable HTTP at `/mcp`)
+- **AI Agent:** Vercel AI SDK v7 (`ai@7.1.20`, `@ai-sdk/react`, `@ai-sdk/mcp`, `@ai-sdk/google`) + Google Gemini (`GEMINI_MODEL=gemini-3.5-flash-lite`, fallback `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite-preview`)
+- **Testing & Verification:** Vitest (`vitest@3.2.4`), React Testing Library, Playwright (`@playwright/test`), `@modelcontextprotocol/sdk`, `@modelcontextprotocol/inspector`
+- **Hosting:** Vercel (`bom1` Mumbai Serverless Functions) + Supabase (`ap-south-1` Mumbai) + GitHub Actions `keep-alive.yml`
+
+---
+
+## Demo & Interactive Access
+
+- **Live Website:** Visit [https://twiggy-genie-woad-one.vercel.app](https://twiggy-genie-woad-one.vercel.app)
+- **Quick Sign Up:** Click **Get Started** (`/signup`), choose your **City**, **Diet**, **Allergens**, and **Default Budget** — email verification is bypassed for hackathon evaluation so interactive browser sessions sign into `/genie` immediately.
+- **Public Catalog Explorer:** Browse all 120 kitchens and 3,000 dishes without signing in at `/restaurants` and `/restaurants/R001`.
+- **Isolated Local Preview Mode (No Cloud Keys Needed):** See [`LOCAL_SETUP.md`](./LOCAL_SETUP.md) to run locally via `npm run setup:local && npm run dev:local`.
 
 ---
 
@@ -50,22 +64,23 @@ cp .env.example .env.local
 Required variables:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` *(server-only; used for `db:seed` and `/api/eval/token`)*
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` *(publishable / anon key)*
+- `SUPABASE_SERVICE_ROLE_KEY` *(server-only secret; used for `db:seed` and `/api/eval/token`)*
 - `GOOGLE_GENERATIVE_AI_API_KEY` *(server-only Gemini API key)*
-- `GEMINI_MODEL` *(default: `gemini-3.5-flash-lite`)*
+- `GEMINI_MODEL` *(verified: `gemini-3.5-flash-lite`)*
+- `GEMINI_FALLBACK_MODEL` *(verified: `gemini-3.1-flash-lite-preview`)*
 - `CONFIRMATION_HMAC_SECRET` *(random 32+ char secret for confirmation signatures)*
-- `NEXT_PUBLIC_APP_URL` *(e.g. `http://localhost:3000`)*
+- `NEXT_PUBLIC_APP_URL` *(e.g. `https://twiggy-genie-woad-one.vercel.app` in production, `http://localhost:3000` locally)*
 
 ### 3. Apply Database Migrations & Seed Dataset
 
-Run `supabase/migrations/0001_initial_schema.sql` in your Supabase SQL Editor (or via Supabase CLI `supabase db push`), then run the idempotent dataset seeder:
+Run [`supabase/migrations/0001_initial_schema.sql`](./supabase/migrations/0001_initial_schema.sql) and [`supabase/migrations/0002_grants.sql`](./supabase/migrations/0002_grants.sql) in your Supabase SQL Editor, then run the idempotent dataset seeder:
 
 ```bash
 npm run db:seed
 ```
 
-This verifies and seeds exact dataset IDs **`R001`–`R120`** (120 restaurants) and **`D0001`–`D3000`** (3,000 dishes).
+This verifies and seeds exact dataset IDs **`R001`–`R120`** (120 restaurants, 9 closed) and **`D0001`–`D3000`** (3,000 dishes).
 
 ### 4. Run Locally
 
@@ -77,24 +92,24 @@ npm run dev
 
 ## Remote MCP Endpoint & 8 Tools
 
-- **Endpoint**: `POST /mcp` (plus `GET /mcp`, `DELETE /mcp`, `OPTIONS /mcp` CORS preflight)
-- **Authentication**: `Authorization: Bearer <user-jwt>` (strictly required; unauthenticated requests return `401 AUTH_REQUIRED` with `WWW-Authenticate: Bearer`)
+- **Endpoint:** `https://twiggy-genie-woad-one.vercel.app/mcp` (`POST /mcp`, `GET /mcp`, `DELETE /mcp`, `OPTIONS /mcp` CORS preflight)
+- **Authentication:** `Authorization: Bearer <user-jwt>` (strictly required; unauthenticated requests return `401 AUTH_REQUIRED` with `WWW-Authenticate: Bearer`)
 
-| # | Tool Name | Purpose |
+| # | Tool Name | Purpose & Key Parameters |
 |---|---|---|
-| 1 | `search_restaurants` | Filter open kitchens and safe dishes in user city; triggers Smart Rescue on 0 matches |
-| 2 | `get_menu` | Retrieve restaurant details + all 25 dishes (`D0001`–`D3000`) with per-dish Safety Passports |
-| 3 | `add_to_cart` | Add, `set_quantity`, `remove` (`quantity: 0`), or `swap` dishes after dietary/allergen/budget/open checks |
-| 4 | `view_cart` | Authoritative cart items, ₹0 hidden fees subtotal/total, Haversine ETA, and Cart Safety Passport |
-| 5 | `preview_order` | Revalidate cart safety & mint single-use cart/profile-bound `confirmation_id` |
-| 6 | `place_order` | Atomically consume `confirmation_id` (enforces Stage-2 for `> ₹2,000`) and create `PLACED` order |
-| 7 | `track_order` | Return persistent timestamp-driven lifecycle (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED` / `CANCELLED`) |
-| 8 | `cancel_order` | Cancel eligible orders (`PLACED` / `ACCEPTED`); rejects later stages with `ORDER_NOT_CANCELLABLE` |
+| 1 | `search_restaurants` | Filter open kitchens and safe dishes in user city (`city`, `cuisine`, `query`, `max_budget`, `max_eta_minutes`, `min_spice`, `max_spice`, `min_rating`, `jain_only`, `diet`, `exclude_allergens`, `limit`); triggers Smart Rescue on 0 matches |
+| 2 | `get_menu` | Retrieve restaurant details + all 25 dishes (`restaurant_id`, `compatible_only`, `query`, `max_spice`, `max_budget`) preserving exact IDs `D0001`–`D3000` |
+| 3 | `add_to_cart` | `action` (`add` \| `set_quantity` \| `remove` \| `swap`), `dish_id`, `quantity`, `swap_from_dish_id`, `replace_cart`, `max_budget`, `approve_budget_override` |
+| 4 | `view_cart` | Authoritative cart items, `₹0` hidden fees subtotal/total, Haversine ETA, and `CartSafetyPassport` |
+| 5 | `preview_order` | Revalidates cart safety & mints single-use cart/profile-bound `confirmation_id` (`delivery_address`, `max_budget`, `approve_budget_override`) |
+| 6 | `place_order` | Atomically consumes `confirmation_id` (`confirmation_id`, `second_confirmation_id`, `confirm_high_value`) via PostgreSQL RPC and creates `PLACED` order |
+| 7 | `track_order` | Returns persistent timestamp-driven lifecycle (`order_id`: `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED` / `CANCELLED`) |
+| 8 | `cancel_order` | Cancels eligible orders (`order_id`, `reason`) in `PLACED` / `ACCEPTED` stage; rejects later stages with `ORDER_NOT_CANCELLABLE` |
 
 ### Automated Evaluation Token Contract (`POST /api/eval/token`)
 
 ```bash
-curl -s -X POST http://localhost:3000/api/eval/token \
+curl -s -X POST https://twiggy-genie-woad-one.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{
     "diet": "veg",
@@ -106,34 +121,51 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 
 Returns `{ "token": "<supabase-bearer-jwt>", "user_id": "...", "expires_in": 3600, "profile": { ... } }` for a freshly provisioned isolated evaluator user.
 
-### Verify with MCP Inspector
+### Verify with MCP Inspector (`--cli` or Web UI)
 
 ```bash
-npx @modelcontextprotocol/inspector@latest
+TOKEN=$(curl -s -X POST https://twiggy-genie-woad-one.vercel.app/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":600}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.token)")
+
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-woad-one.vercel.app/mcp \
+  --transport http \
+  --header "Authorization: Bearer $TOKEN" \
+  --method tools/list --strict
+
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-woad-one.vercel.app/mcp \
+  --transport http \
+  --header "Authorization: Bearer $TOKEN" \
+  --method tools/call --tool-name get_menu --tool-arg restaurant_id=R001
 ```
 
-Select **Streamable HTTP**, enter your `/mcp` URL, add `Authorization: Bearer <token>` under authentication/custom headers, and test `tools/list` + `get_menu(R001)` + `add_to_cart(D0001)`.
+Or launch interactive Web UI via `npx @modelcontextprotocol/inspector@latest`, choose **Streamable HTTP**, set URL `https://twiggy-genie-woad-one.vercel.app/mcp`, and pass `Authorization: Bearer <token>`. Full redacted verification output is in [`docs/MCP_VERIFICATION.md`](./docs/MCP_VERIFICATION.md).
 
 ---
 
-## Verification & Evaluation Commands
+## Verification & Evaluation Results
 
-```bash
-npm run typecheck
-npm run lint
-npm run test:run
-npm run build
-npx tsx scripts/smoke-live.ts --base-url http://localhost:3000
-npm run eval:run -- --base-url http://localhost:3000 --limit 40
-```
+All suites passed against the verified codebase and live hosted deployment:
 
-## Status & Live Deployment
+- **Static & Unit / Acceptance Suites:** `typecheck` (`0` errors), `eslint` (`0` errors, `0` warnings), **Vitest `48/48` passed** across 9 test files, Next.js production build (**35 routes** compiled).
+- **Production Deployment Live Checks (`https://twiggy-genie-woad-one.vercel.app`):**
+  - `smoke-live.ts` (`ALL LIVE VERIFICATION CHECKS PASSED!`), `verify-mcp-protocol.ts` via official `@modelcontextprotocol/sdk` (`ORD-BC6AACC2 -> CANCELLED`), `@modelcontextprotocol/inspector --cli --strict` (`exit: 0`, `R001` 25 dishes / `D0001`, `add_to_cart(D0001)` `₹343`), `verify-live-security.ts` (direct PostgREST RLS blocking, guardrails, `409 CART_CHANGED`, `> ₹2,000` concurrency safety).
+  - Playwright Production E2E + Fail-Closed Smoke (`hosted-live.spec.ts` + `smoke.spec.ts` against Vercel URL): **`9 passed, 1 skipped`** (`1` mobile duplicate skip guard on heavy mutating flow).
+- **End-to-End 40-Intent Competition Evaluations ([`evals/REPORT.md`](./evals/REPORT.md), [`evals/FAILURE_JOURNAL.md`](./evals/FAILURE_JOURNAL.md)):**
+  - Executed against **hosted Supabase + live Gemini (`gemini-3.5-flash-lite`) + real `/mcp`** (production Next.js server at `http://localhost:3000`, `local_preview: false`):
+  - **`40/40` (`100%`) task success rate**, **`0` diet/allergen/budget violations**, **`100%` confirmation compliance**, `1.1` avg tool calls, `11,765 ms` avg latency, `565,291` input / `9,596` output tokens (`~$0.0604` paid reference / `$0` Free Tier), plus verified multi-turn **`> ₹2,000` Stage-2 order (`ORD-2F8488AE`, `₹2,058`)**.
 
-- **Offline Build & Test Status**: TypeScript (`tsc --noEmit`), ESLint (`eslint .`), Vitest (7 suites / 38 tests), and Next.js production build (`next build`) verified passing locally.
-- **Live Deployment / Live Evaluation Status**: Pending Supabase + Gemini credentials configuration, live database seeding, live MCP Inspector run, 40-intent evaluation run (`evals/REPORT.md`), and Vercel production deployment.
+---
+
+## Known Limitations
+
+- Orders and 5-stage deliveries (`PLACED` -> `DELIVERED`) are simulated sandbox operations; no real kitchen dispatch or payment gateway occurs.
+- Allergen verification strictly checks menu tags in the 7 tracked categories (plus conservative blocking for unmapped tags) and cannot guarantee absence of kitchen cross-contamination.
+- Haversine ETA assumes a fixed 25 km/h urban speed + 2-minute dispatch buffer with city-centroid coordinates when user coordinates are unset.
+- Hosted on Vercel Hobby + Supabase Free Tier (`bom1` + `ap-south-1`); `.github/workflows/keep-alive.yml` pings `TWIGGY_HEALTH_URL` every 3 days to prevent 7-day Supabase free-tier auto-pausing through January 31, and long-lived SSE order streams are subject to standard serverless function timeouts (clients fall back gracefully to snapshot polling).
 
 ---
 
 ## Honest AI Usage Disclosure
 
-Built by a solo participant for India AI Open 2026 Round 2 using Google Antigravity multi-agent orchestration (Competition Analyst/Auditor, Technical Researcher, USP/UX Designer, and Full-Stack Engineer roles). See [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md) and [`docs/WALKTHROUGH.md`](./docs/WALKTHROUGH.md) for the complete log and architectural rationale.
+Built by a solo participant for India AI Open 2026 Round 2 using Google Antigravity multi-agent orchestration (Competition Analyst/Auditor, Technical Researcher, USP/UX Designer, and Full-Stack Engineer roles). See [`docs/AI_USAGE_LOG.md`](./docs/AI_USAGE_LOG.md) and [`docs/WALKTHROUGH.md`](./docs/WALKTHROUGH.md) for the complete log, recorded pilot failures/fixes, and architectural rationale.
