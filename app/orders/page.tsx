@@ -127,7 +127,7 @@ export default function OrdersHistoryPage() {
             </div>
           </Card>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-4" data-care-target="orders-list">
             {orders.map((order) => (
               <Card key={order.id} className="p-5 transition hover:border-[#D8D0C3]">
                 <div className="flex flex-wrap items-center justify-between gap-4">

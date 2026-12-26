@@ -373,6 +373,17 @@ export default function GenieWorkspacePage() {
     };
   }, [selectConversation]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rafId = requestAnimationFrame(() => {
+      const draft = new URLSearchParams(window.location.search).get('draft')?.trim();
+      if (draft) {
+        setInputText(draft.slice(0, 240));
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
   const isBusy = status === 'submitted' || status === 'streaming';
 
   useEffect(() => {
@@ -672,7 +683,7 @@ export default function GenieWorkspacePage() {
           {/* Independently Scrollable Message Stream */}
           <div
             ref={chatScrollRef}
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6"
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-5 pb-16 sm:px-6 sm:pb-6"
             aria-live="polite"
           >
             {messages.length === 0 ? (
@@ -869,6 +880,12 @@ export default function GenieWorkspacePage() {
 
                 const isLastMessage = msg === messages[messages.length - 1];
                 const isActivelyStreamingMsg = !isUser && isBusy && isLastMessage;
+                const msgMeta =
+                  'metadata' in msg && msg.metadata && typeof msg.metadata === 'object'
+                    ? (msg.metadata as Record<string, unknown>)
+                    : null;
+                const msgLatencyMs =
+                  msgMeta && typeof msgMeta.latencyMs === 'number' ? msgMeta.latencyMs : undefined;
                 return (
                   <div
                     key={msg.id}
@@ -881,7 +898,9 @@ export default function GenieWorkspacePage() {
                           : 'w-full border border-[#E5DFD5] bg-white text-[#20251F] shadow-2xs'
                       }`}
                     >
-                      {!isUser && <ToolCallTraceAccordion parts={traceParts} />}
+                      {!isUser && (
+                        <ToolCallTraceAccordion parts={traceParts} latencyMs={msgLatencyMs} />
+                      )}
 
                       {textParts &&
                         (isUser ? (
@@ -1032,7 +1051,7 @@ export default function GenieWorkspacePage() {
                         ))}
 
                       {!isUser && textParts && !isActivelyStreamingMsg && (
-                        <div className="mt-2.5 flex justify-end">
+                        <div className="mt-2.5 flex justify-start">
                           <SpeakMessageButton text={textParts} />
                         </div>
                       )}
@@ -1078,6 +1097,7 @@ export default function GenieWorkspacePage() {
           {/* Always-Visible Pinned Composer */}
           <div className="shrink-0 border-t border-[#E5DFD5] bg-white p-3 sm:px-5 sm:py-3.5">
             <form
+              data-care-target="genie-composer"
               onSubmit={(e) => {
                 e.preventDefault();
                 void submitPrompt(inputText);

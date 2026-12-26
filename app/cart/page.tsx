@@ -419,14 +419,17 @@ export default function CartPage() {
                 )}
 
                 {/* Single clean CartSafetyPassportPanel without duplicate Preview button */}
-                <CartSafetyPassportPanel
-                  passport={cart.cartSafetyPassport}
-                  onRefresh={loadCart}
-                />
+                <div data-care-target="cart-passport">
+                  <CartSafetyPassportPanel
+                    passport={cart.cartSafetyPassport}
+                    onRefresh={loadCart}
+                  />
+                </div>
 
                 <Button
                   size="lg"
                   className="w-full"
+                  data-care-target="cart-preview-btn"
                   disabled={!cart.cartSafetyPassport.isCheckoutAllowed || busyId !== null}
                   onClick={() => router.push('/checkout')}
                 >

@@ -313,6 +313,7 @@ export default function CheckoutPage() {
               <Button
                 size="lg"
                 className="w-full"
+                data-care-target="checkout-confirm"
                 disabled={submitting}
                 onClick={handleStage1Confirm}
               >

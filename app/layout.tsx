@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { JetBrains_Mono, Manrope, Plus_Jakarta_Sans } from 'next/font/google';
+import { TwiggyCareMount } from '@/components/support/TwiggyCareMount';
 import './globals.css';
 
 const manrope = Manrope({
@@ -39,8 +40,9 @@ export default function RootLayout({
       lang="en"
       className={`${manrope.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-[#E85D2A]/15 selection:text-[#20251F]">
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-[#C44517]/15 selection:text-[#20251F]">
         {children}
+        <TwiggyCareMount />
       </body>
     </html>
   );
