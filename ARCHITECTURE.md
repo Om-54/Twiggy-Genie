@@ -85,3 +85,10 @@ sequenceDiagram
 - **Supabase Free Tier:** `.github/workflows/keep-alive.yml` is configured with `vars.TWIGGY_HEALTH_URL=https://twiggy-genie-woad-one.vercel.app/api/health`, pinging Supabase via `/api/health` every 3 days alongside manual `workflow_dispatch` support.
 - **Vercel Hobby (`bom1`):** Co-located with Supabase `ap-south-1` (Mumbai) in `vercel.json` to minimize cross-region round trips, using stateless Streamable HTTP `/mcp` (`runtime = 'nodejs'`, `maxDuration = 60`) and Deployment Protection disabled for public judge/MCP access.
 - **Gemini Free Tier:** Uses `gemini-3.5-flash-lite` (fallback `gemini-3.1-flash-lite-preview`) paired with lean `compactMcpTextValue()` LLM tool outputs (~83% input token savings on broad searches) and automatic `429` exponential retry/fallback in `/api/chat`.
+
+
+## 7. Post-Redesign UI, Accessibility & Teardown Latency Hardening
+
+- **Brand & Media Layer:** Bespoke crest logo (`components/nav/TwiggyLogo.tsx` + `app/icon.svg`), deterministic cuisine-balanced dish photo resolver (`src/lib/commerce/food-images.ts` mapping 12 optimized WebP assets), interactive hero Safety Showcase (`components/landing/HeroSafetyShowcase.tsx`), and reduced-motion-aware `HeroVideoBackdrop` (`components/motion/MotionPrimitives.tsx`).
+- **Accessible Palette & Fluid Responsive Shell:** Primary burnt-terracotta controls & brand wordmark upgraded to `#C44517` (`>= 5.0:1` WCAG 2.1 AA contrast on `#FFFFFF`/`#FAF8F4` and dark forest badges `#FDE8B0`), verified at `0` `axe-core` WCAG 2.0/2.1 A & AA violations across all 11 tested views (`docs/UX_AUDIT.md`), with `min-w-0` grids and `lg:` breakpoint nav preventing tablet/mobile horizontal overflow.
+- **Persistent Cart Override & SSE Close Optimization:** `carts.active_budget_rupees` persists approved explicit budget increases across subsequent cart steppers/checkout (`src/lib/commerce/service.ts`) while clearing on empty cart or profile budget changes; `/api/chat` compacts stored `tool_trace` payloads (`compactToolOutputForPersistence`) and bounds post-finish `onEndPersist`/`client.close()` teardown (`500ms` race) to eliminate `>15s` post-finish SSE stalls.

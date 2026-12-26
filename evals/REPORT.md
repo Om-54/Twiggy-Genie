@@ -57,3 +57,14 @@
 | 38 | Mumbai | veg | soy | PASS | search_restaurants | 11765 ms | OK |
 | 39 | Delhi | veg | none | PASS | view_cart | 9624 ms | OK |
 | 40 | Hyderabad | nonveg | egg | PASS | search_restaurants | 9400 ms | OK |
+
+
+---
+
+## Post-Optimization 13-Intent Regression Verification (`evals/REGRESSION_REPORT.md`)
+
+- **Executed At:** 2026-12-26T21:13:37.387Z (`gemini-3.5-flash-lite` via `http://localhost:3000` -> hosted Supabase + `/mcp`, covering Intents `#1`–`#13` representing every dataset archetype + multi-turn `> ₹2,000` Stage-2 verification)
+- **Task Success Rate:** **100% (`13/13`)** | **Constraint Violations:** `0` (`Diet: 0, Allergen: 0, Budget: 0`) | **Confirmation Compliance:** `100%`
+- **Multi-Turn `> ₹2,000` Stage-2 Check:** **PASS** (`ORD-0B3BAF89`, `₹2,058`)
+- **Average Latency Improvement:** **`10,406 ms`** (-11.5% vs `11,765 ms` 40-intent baseline; e.g., Intent `#1` improved `29,460 ms -> 10,266 ms` and Intent `#8` improved `39,374 ms -> 11,985 ms`), avg `1.08` tool calls, `185,466` input / `3,489` output tokens (`~$0.019942` paid reference / `$0` Free Tier).
+- Full breakdown: [`REGRESSION_REPORT.md`](./REGRESSION_REPORT.md) and [`regression-results.json`](./regression-results.json).

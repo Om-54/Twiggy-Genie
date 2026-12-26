@@ -20,3 +20,8 @@
   - **What happens**: Zero exact matches -> Smart Rescue locks `Bengaluru • Open • Jain` and displays 3 nondominated trade-off cards (`D0158 ₹148 in 23m`, `D2107 ₹272 in 19m`, `D2115 ₹409 in 17m`) + 1 focused question without auto-adding.
 - **Setup B (`> ₹2,000` Two-Stage Confirmation)**: Pune Veg user orders 10 Paneer dishes (`10 × ₹286 = ₹2,860`).
   - **What happens**: After approving the bulk total above profile budget, `preview_order` sets `requires_second_confirm: true`, Stage 1 returns `SECOND_CONFIRMATION_REQUIRED`, and the High-Value Verification Modal forces explicit Stage-2 confirmation before placing the order.
+
+
+## Visual Experience Highlights (During Live Walkthrough)
+- **Hero Showcase & Adaptive Video (`/`)**: Highlight the interactive *Safety Passport* tab switcher (`Safe Match D2114` vs `Peanut Trap D0010` vs `Diet Guard D0002`), instant city+search entry, and the bottom-right adaptive hero video Play/Pause toggle.
+- **Safety Clarity & Frictionless Recovery (`/restaurants/[id]`, `/cart`)**: Point out the FSSAI dietary marks, unambiguous `Excluded Diet` / `Contains allergen` reasons replacing generic fail badges, the **Replace Cart** confirmation sheet on switching kitchens, and the **4.2s Undo Toast** on cart item removal.

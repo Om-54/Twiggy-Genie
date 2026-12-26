@@ -46,3 +46,12 @@ Browser sessions validate via `supabase.auth.getUser()` (`@supabase/ssr`), and B
 
 ## 11. Why the Selected Stack Was Chosen
 Next.js 16 + TypeScript + `mcp-handler` v2 + Supabase + Vercel AI SDK v7 delivers a single deployable modular monolith with shared commerce logic, stateless serverless MCP compatibility, native Postgres RLS + atomic transactions, and first-class streaming UI tool traces.
+
+
+## 12. Visual Overhaul, Accessibility & Streaming Teardown Fixes (Walkthrough Talking Points)
+- **Warm Culinary Brand Identity Without Clutter**: Created custom vector crest `TwiggyLogo` (Forest Green `#214E3A` + Accessible Burnt Terracotta `#C44517` + Saffron `#F3B64C`), 12 compressed culinary WebP dish categories (`src/lib/commerce/food-images.ts`), FSSAI vegetable/non-veg symbols (`DietaryMark`), a smooth crossfading 15s culinary hero backdrop video (`HeroVideoBackdrop`) that honors `prefers-reduced-motion: reduce`, and an interactive *Safety Showcase* right on `/`.
+- **WCAG 2.1 AA Accessibility Proof**: Ran automated `axe-core` audits in Playwright across all 11 screens/viewports and caught `#E85D2A` failing 4.5:1 text/button contrast (`3.28:1`). Upgrading primary interactive accents to `#C44517` (`>= 5.0:1`), dark-forest gold chips to `#FDE8B0`, and muted captions to `#555952` brought **every tested route to 0 WCAG 2.0/2.1 A & AA violations**.
+- **Search, Rescue, Budget Override & Streaming Latency Engineering**:
+  - Normalized spice adjectives (`spicy`, `hot`, `mild`) to `min_spice: 3` instead of dish-name text searches (`P0-1`), and locked Jain safety rules cleanly into Smart Rescue (`P0-2`).
+  - Persisted explicit user-approved budget overrides in `carts.active_budget_rupees` (automatically cleared on empty cart or profile edits) so cart `+`/`-` and checkout don't fight prior user approval (`P0-3`).
+  - Diagnosed a `>15s` post-finish SSE close hang caused by oversized persisted tool JSON and blocking MCP teardown in `/api/chat`; compacting persisted `tool_trace` (`compactToolOutputForPersistence`) + racing `client.close()` within `500ms` cut post-finish close overhead to `543 ms` and reduced 13-intent live regression latency by **11.5% (`11,765 ms -> 10,406 ms` avg)** with `13/13` passing (`0` safety violations).

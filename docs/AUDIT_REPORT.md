@@ -86,3 +86,20 @@ Per strict independent auditing standards, this report distinguishes clearly bet
 
 - **Code, Security, MCP & Core Competition Readiness:** **APPROVED (Pass)** — All 20 interim security/quality findings remain remediated, `typecheck`/`lint`/`vitest (48/48)` passed directly in Stage N, and live hosted Supabase + Gemini (`40/40`) plus live Vercel `/mcp` & Playwright checks are backed by concrete repository artifacts.
 - **Final Submission Condition:** Complete **`git add` -> `git commit` -> `git push origin main`** inside `twiggy-genie/` (and verify Vercel deployment stays synced to `HEAD`) before submitting the repository URL.
+
+
+---
+
+## 6. Post-Redesign & Live Vercel Release Re-Verification Addendum (`2026-12-27`)
+
+Following completion of the UI/UX, media, accessibility, and latency overhaul, independent checks confirmed resolution of prior `AC-061` and `AC-073` gaps alongside live verification on the re-deployed production URL:
+
+1. **Static & Unit / Acceptance Suites:** `npm run typecheck` (`0` errors), `npm run lint` (`0` errors/warnings), and `npm run test:run` (**10 test files, 52/52 passed**, adding `tests/unit/ux-optimizations.test.ts`), Next.js production build (**36 routes**, cleanly compiled).
+2. **Accessibility & Performance Verification (`docs/UX_AUDIT.md`):** Chromium `axe-core` scan confirmed **0 WCAG 2.0/2.1 A & AA violations across all 11 tested desktop & mobile views** (`#C44517` accessible terracotta buttons/wordmark, `#FDE8B0` dark-forest pill contrast, `#555952` readable metadata), `0px` horizontal overflow (`360px`–`1920px`), `videoPaused: true` under `prefers-reduced-motion: reduce`, `CLS` `0`–`0.0652`, `LCP` `32ms`–`1,236ms`, and `/api/chat` stream teardown optimized from `>15s` post-finish hang down to `543 ms` (`7,119 ms` benchmark turn).
+3. **Simulated First-Time Customer Review (`Agent 4 — browser`):** Exercised Landing, Signup, Profile, Explorer, Cross-Restaurant Swap (`409 CART_CHANGED` sheet), Cart (`4.2s` Undo Toast + backend budget cap), Genie AI (`spicy veg` + Jain Smart Rescue), Checkout, Order Tracking, and `390x844` mobile layout — confirming resolution of `P0-1..P0-3` and `P1-1..P1-4` (followed by clean removal of the duplicate raw error banner behind the Replace Cart sheet).
+4. **Live Gemini Regression Evaluations (`evals/REGRESSION_REPORT.md`):** `13/13` representative dataset intents (`#1`–`#13`, **100% pass**, `0` diet/allergen/budget violations, `100%` confirmation compliance, **10,406 ms** average latency vs `11,765 ms` baseline, plus `ORD-0B3BAF89` `₹2,058` Stage-2 verification). *(Full 40/40 baseline preserved verbatim in `evals/REPORT.md` & `evals/BASELINE_REPORT.md`.)*
+5. **GitHub & Vercel Live Production Release Verification:**
+   - **GitHub:** Pushed cleanly to `https://github.com/Om-54/Twiggy-Genie` (`main`, zero leaked credentials).
+   - **Vercel (`orahangdale675-6627s-projects/twiggy-genie`):** Verified Preview deployment (`https://twiggy-genie-cycwkil5s-orahangdale675-6627s-projects.vercel.app`) then deployed Production (`https://twiggy-genie-7h6pzpyxu-orahangdale675-6627s-projects.vercel.app`) aliased to `https://twiggy-genie-woad-one.vercel.app` (rollback target: `https://twiggy-genie-2bpult9cs-orahangdale675-6627s-projects.vercel.app`).
+   - **Production End-to-End Proofs:** `/api/health` (`database: connected`, `gemini_configured: true`), public `/videos/hero-culinary.mp4` & `/images/food/*.webp` (`HTTP/2 200`), `smoke-live.ts` (`ALL LIVE VERIFICATION CHECKS PASSED!`), `verify-mcp-protocol.ts` (`ORD-B87500CC -> CANCELLED`), `@modelcontextprotocol/inspector --cli --strict` (`exit: 0`, exact 8 tools, `R001`/`D0001`, `add_to_cart` `₹343`), `verify-live-security.ts` (PostgREST RLS + guardrails + `409 CART_CHANGED` + concurrency safety), and Playwright (`hosted-live.spec.ts` + `smoke.spec.ts`: **9 passed, 1 skipped**).
+- **Updated Traceability (`TRACEABILITY_MATRIX.md`):** **71/80** `Verified` (`70/75` P0 Mandatory), `9/80` non-blocking secondary edge gaps (`Implemented but unverified`), `0` `In progress`, `0` `Blocked`.
