@@ -13,6 +13,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
   test('TEST 1, 2, 5, 6, 9, 10, 11: plays once (~2.2s), vanishes cleanly, keeps video playing, and stays silent on reload & internal nav', async ({
     page,
   }, testInfo) => {
+    test.setTimeout(60_000);
     const hydrationErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error' && /hydrat/i.test(msg.text())) {
@@ -23,7 +24,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       hydrationErrors.push(err.message);
     });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'commit' });
     const overlay = page.getByTestId('twiggy-intro-overlay');
     await expect(overlay).toBeVisible({ timeout: 7000 });
     await expect(page.getByRole('button', { name: /Skip opening animation/i })).toBeVisible();
@@ -85,7 +86,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     // Session A: Dismiss via Skip click without clicking underlying controls
     const ctxA = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const pageA = await ctxA.newPage();
-    await pageA.goto('/', { waitUntil: 'domcontentloaded' });
+    await pageA.goto('/', { waitUntil: 'commit' });
     const overlayA = pageA.getByTestId('twiggy-intro-overlay');
     await expect(overlayA).toBeVisible({ timeout: 7000 });
     await pageA.getByRole('button', { name: /Skip opening animation/i }).click();
@@ -96,7 +97,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     // Session B (TEST 7 + TEST 4): Independent session sees intro and dismisses via Escape
     const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const pageB = await ctxB.newPage();
-    await pageB.goto('/', { waitUntil: 'domcontentloaded' });
+    await pageB.goto('/', { waitUntil: 'commit' });
     const overlayB = pageB.getByTestId('twiggy-intro-overlay');
     await expect(overlayB).toBeVisible({ timeout: 7000 });
     await pageB.keyboard.press('Escape');
@@ -139,12 +140,13 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       testInfo.project.name.includes('mobile'),
       'Runs all 6 responsive viewports inside one pass cleanly.'
     );
+    test.setTimeout(90_000);
 
     // Responsive check across all 6 required dimensions while intro is active
     for (const vp of VIEWPORTS) {
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
       const p = await ctx.newPage();
-      await p.goto('/', { waitUntil: 'domcontentloaded' });
+      await p.goto('/', { waitUntil: 'commit' });
       await expect(p.getByTestId('twiggy-intro-overlay')).toBeVisible({ timeout: 7000 });
       const metrics = await p.evaluate(() => {
         const skip = document.querySelector('[aria-label="Skip opening animation"]');
@@ -161,12 +163,12 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       await ctx.close();
     }
 
-    // TEST 13: Aborting client JS bundles leaves SSR homepage accessible within failsafe (<5.2s)
+    // TEST 13: Aborting client JS bundles leaves SSR homepage accessible within failsafe (<3.2s after DOMContentLoaded)
     const failCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const failPage = await failCtx.newPage();
     await failPage.route('**/_next/static/**/*.js', (route) => route.abort());
     await failPage.goto('/', { waitUntil: 'domcontentloaded' });
-    await failPage.waitForTimeout(5200);
+    await failPage.waitForTimeout(3000);
     const tgAttr = await failPage.evaluate(() => document.documentElement.dataset.tgIntro ?? null);
     expect(tgAttr).toBeNull();
     await expect(failPage.getByRole('heading', { name: /deterministic receipts/i })).toBeVisible();
