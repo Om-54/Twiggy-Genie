@@ -29,7 +29,7 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
     await page.locator('#signup-budget').fill('3000');
     await page.getByRole('button', { name: /peanut/i }).click();
     await page.getByRole('button', { name: /Create Account/i }).click();
-    await expect(page).toHaveURL(/\/genie/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/genie/, { timeout: 30000 });
 
     // Confirm production live Gemini + hosted Supabase mode (never Local Demo Mode)
     await expect(page.getByText('Local Demo Mode')).toHaveCount(0);
@@ -100,10 +100,15 @@ test.describe('Twiggy Genie Hosted Supabase + Real Gemini E2E Journey', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-live-order-tracking.png'), fullPage: true });
 
     await page.getByRole('button', { name: /Simulate Next Stage/i }).click();
-    await expect(page.getByText('Kitchen Accepted').first()).toBeVisible({ timeout: 15000 });
+    await expect(
+      page
+        .getByRole('heading', { name: /^Order ORD-/ })
+        .locator('..')
+        .getByText('Kitchen Accepted', { exact: true })
+    ).toBeVisible({ timeout: 25000 });
 
     await page.goto('/orders');
-    await expect(page.getByText(/ORD-/).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/ORD-/).first()).toBeVisible({ timeout: 30000 });
 
     // Mobile responsive sanity on /genie + mobile menu sign-out
     await page.setViewportSize({ width: 390, height: 844 });

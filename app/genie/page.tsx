@@ -278,18 +278,8 @@ export default function GenieWorkspacePage() {
     },
   });
 
-  const selectConversation = useCallback(
-    async (convoId: string) => {
-      setMobileHistoryOpen(false);
-      const res = await fetch(`/api/conversations/${encodeURIComponent(convoId)}`);
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        persistActiveConvoId(null);
-        return;
-      }
-
-      persistActiveConvoId(convoId);
-      const rows = (json.messages ?? []) as PersistedMessageRow[];
+  const hydrateMessagesFromRows = useCallback(
+    (rows: PersistedMessageRow[]) => {
       const tracesMap: Record<string, ToolTracePart[]> = {};
       const uiMsgs: UIMessage[] = rows.map((row) => {
         if (Array.isArray(row.tool_trace) && row.tool_trace.length > 0) {
@@ -313,7 +303,25 @@ export default function GenieWorkspacePage() {
       setPersistedTraces(tracesMap);
       setMessages(uiMsgs);
     },
-    [persistActiveConvoId, setMessages]
+    [setMessages]
+  );
+
+  const selectConversation = useCallback(
+    async (convoId: string) => {
+      setMobileHistoryOpen(false);
+      const res = await fetch(`/api/conversations/${encodeURIComponent(convoId)}`);
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        if (res.status === 404 || res.status === 403 || res.status === 401) {
+          persistActiveConvoId(null);
+        }
+        return;
+      }
+
+      persistActiveConvoId(convoId);
+      hydrateMessagesFromRows((json.messages ?? []) as PersistedMessageRow[]);
+    },
+    [hydrateMessagesFromRows, persistActiveConvoId]
   );
 
   useEffect(() => {
@@ -349,21 +357,32 @@ export default function GenieWorkspacePage() {
       })
       .catch(() => {});
 
+    const storedId =
+      typeof window !== 'undefined'
+        ? window.sessionStorage.getItem(ACTIVE_CONVO_STORAGE_KEY)
+        : null;
+    if (storedId) {
+      fetch(`/api/conversations/${encodeURIComponent(storedId)}`)
+        .then(async (res) => ({ status: res.status, ok: res.ok, json: await res.json().catch(() => null) }))
+        .then(({ status, ok, json }) => {
+          if (!active) return;
+          if (!ok || !json?.ok) {
+            if (status === 404 || status === 403 || status === 401) {
+              persistActiveConvoId(null);
+            }
+            return;
+          }
+          persistActiveConvoId(storedId);
+          hydrateMessagesFromRows((json.messages ?? []) as PersistedMessageRow[]);
+        })
+        .catch(() => {});
+    }
+
     fetch('/api/conversations')
       .then((res) => res.json())
       .then((json) => {
         if (active && json.ok && Array.isArray(json.conversations)) {
           setConversations(json.conversations);
-          const storedId =
-            typeof window !== 'undefined'
-              ? window.sessionStorage.getItem(ACTIVE_CONVO_STORAGE_KEY)
-              : null;
-          if (
-            storedId &&
-            (json.conversations as ConversationSummary[]).some((c) => c.id === storedId)
-          ) {
-            void selectConversation(storedId);
-          }
         }
       })
       .catch(() => {});
@@ -371,7 +390,7 @@ export default function GenieWorkspacePage() {
     return () => {
       active = false;
     };
-  }, [selectConversation]);
+  }, [hydrateMessagesFromRows, persistActiveConvoId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
