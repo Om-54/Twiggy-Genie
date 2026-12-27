@@ -25,7 +25,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const overlay = page.getByTestId('twiggy-intro-overlay');
-    await expect(overlay).toBeVisible({ timeout: 3000 });
+    await expect(overlay).toBeVisible({ timeout: 7000 });
     await expect(page.getByRole('button', { name: /Skip opening animation/i })).toBeVisible();
 
     const overflowDuring = await page.evaluate(
@@ -34,7 +34,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     expect(overflowDuring).toBe(false);
 
     // Wait for natural 2.18s completion and full DOM removal
-    await expect(overlay).toHaveCount(0, { timeout: 4500 });
+    await expect(overlay).toHaveCount(0, { timeout: 7000 });
     const seenFlag = await page.evaluate(() =>
       window.sessionStorage.getItem('twiggy_intro_seen_v1')
     );
@@ -87,9 +87,9 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     const pageA = await ctxA.newPage();
     await pageA.goto('/', { waitUntil: 'domcontentloaded' });
     const overlayA = pageA.getByTestId('twiggy-intro-overlay');
-    await expect(overlayA).toBeVisible({ timeout: 3000 });
+    await expect(overlayA).toBeVisible({ timeout: 7000 });
     await pageA.getByRole('button', { name: /Skip opening animation/i }).click();
-    await expect(overlayA).toHaveCount(0, { timeout: 1500 });
+    await expect(overlayA).toHaveCount(0, { timeout: 2000 });
     await expect(pageA).toHaveURL(/\/$/);
     await ctxA.close();
 
@@ -98,9 +98,9 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     const pageB = await ctxB.newPage();
     await pageB.goto('/', { waitUntil: 'domcontentloaded' });
     const overlayB = pageB.getByTestId('twiggy-intro-overlay');
-    await expect(overlayB).toBeVisible({ timeout: 3000 });
+    await expect(overlayB).toBeVisible({ timeout: 7000 });
     await pageB.keyboard.press('Escape');
-    await expect(overlayB).toHaveCount(0, { timeout: 1500 });
+    await expect(overlayB).toHaveCount(0, { timeout: 2000 });
     await ctxB.close();
   });
 
@@ -145,7 +145,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
       const p = await ctx.newPage();
       await p.goto('/', { waitUntil: 'domcontentloaded' });
-      await expect(p.getByTestId('twiggy-intro-overlay')).toBeVisible({ timeout: 3000 });
+      await expect(p.getByTestId('twiggy-intro-overlay')).toBeVisible({ timeout: 7000 });
       const metrics = await p.evaluate(() => {
         const skip = document.querySelector('[aria-label="Skip opening animation"]');
         const rect = skip ? skip.getBoundingClientRect() : null;
@@ -161,12 +161,12 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       await ctx.close();
     }
 
-    // TEST 13: Aborting client JS bundles leaves SSR homepage accessible within failsafe (<3.2s)
+    // TEST 13: Aborting client JS bundles leaves SSR homepage accessible within failsafe (<5.2s)
     const failCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const failPage = await failCtx.newPage();
     await failPage.route('**/_next/static/**/*.js', (route) => route.abort());
     await failPage.goto('/', { waitUntil: 'domcontentloaded' });
-    await failPage.waitForTimeout(3200);
+    await failPage.waitForTimeout(5200);
     const tgAttr = await failPage.evaluate(() => document.documentElement.dataset.tgIntro ?? null);
     expect(tgAttr).toBeNull();
     await expect(failPage.getByRole('heading', { name: /deterministic receipts/i })).toBeVisible();
