@@ -14,6 +14,7 @@ import {
   Store,
   Zap,
 } from 'lucide-react';
+import { TwiggyIntro } from '@/components/animation/TwiggyIntro';
 import { HeroSafetyShowcase } from '@/components/landing/HeroSafetyShowcase';
 import { HeroVideoBackdrop, ScrollReveal } from '@/components/motion/MotionPrimitives';
 import { AppHeader } from '@/components/nav/AppHeader';
@@ -49,6 +50,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#20251F]">
+      <TwiggyIntro />
       <AppHeader />
 
       {/* Clear Simulated Commerce Disclosure */}

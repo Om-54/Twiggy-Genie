@@ -1,0 +1,346 @@
+@property --tg-reveal {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: -14%;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: #FAF8F4;
+  user-select: none;
+  -webkit-mask-image: radial-gradient(
+    circle at 50% 48%,
+    transparent var(--tg-reveal),
+    #000 calc(var(--tg-reveal) + 12%)
+  );
+  mask-image: radial-gradient(
+    circle at 50% 48%,
+    transparent var(--tg-reveal),
+    #000 calc(var(--tg-reveal) + 12%)
+  );
+  animation:
+    tg-curtain-open 380ms cubic-bezier(0.65, 0, 0.35, 1) 1800ms forwards,
+    tg-curtain-fade 120ms ease-out 2060ms forwards;
+}
+
+.overlaySkipping {
+  pointer-events: none;
+  animation: tg-skip-fade 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ambientGlow {
+  position: absolute;
+  width: min(74vw, 440px);
+  height: min(74vw, 440px);
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(243, 182, 76, 0.16) 0%,
+    rgba(196, 69, 23, 0.06) 42%,
+    rgba(250, 248, 244, 0) 72%
+  );
+  opacity: 0;
+  transform: scale(0.9);
+  animation:
+    tg-glow-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards,
+    tg-glow-out 360ms ease-out 1720ms forwards;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 24px;
+}
+
+/* Centered editorial culinary cloche drawing slot */
+.sketchWrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 60px;
+  height: 60px;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1.18);
+  animation: tg-sketch-exit 340ms cubic-bezier(0.22, 1, 0.36, 1) 1000ms forwards;
+}
+
+.sketchSvg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.platterStroke {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  animation: tg-draw 290ms cubic-bezier(0.22, 1, 0.36, 1) 240ms forwards;
+}
+
+.domeStroke {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: tg-draw 430ms cubic-bezier(0.25, 1, 0.5, 1) 320ms forwards;
+}
+
+.crownStroke {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  animation: tg-draw 210ms cubic-bezier(0.22, 1, 0.36, 1) 560ms forwards;
+}
+
+.steamLeft {
+  stroke-dasharray: 11;
+  stroke-dashoffset: 11;
+  opacity: 0;
+  animation:
+    tg-draw 340ms cubic-bezier(0.37, 0, 0.63, 1) 660ms forwards,
+    tg-steam-drift 480ms cubic-bezier(0.37, 0, 0.63, 1) 660ms forwards;
+}
+
+.steamCenter {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  opacity: 0;
+  animation:
+    tg-draw 360ms cubic-bezier(0.37, 0, 0.63, 1) 700ms forwards,
+    tg-steam-drift 480ms cubic-bezier(0.37, 0, 0.63, 1) 700ms forwards;
+}
+
+.steamRight {
+  stroke-dasharray: 11;
+  stroke-dashoffset: 11;
+  opacity: 0;
+  animation:
+    tg-draw 340ms cubic-bezier(0.37, 0, 0.63, 1) 740ms forwards,
+    tg-steam-drift 480ms cubic-bezier(0.37, 0, 0.63, 1) 740ms forwards;
+}
+
+.sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.sparkle1 {
+  animation: tg-sparkle 300ms cubic-bezier(0.22, 1, 0.36, 1) 760ms forwards;
+}
+
+.sparkle2 {
+  animation: tg-sparkle 300ms cubic-bezier(0.22, 1, 0.36, 1) 820ms forwards;
+}
+
+.sparkle3 {
+  animation: tg-sparkle 300ms cubic-bezier(0.22, 1, 0.36, 1) 880ms forwards;
+}
+
+.sparkle4 {
+  animation: tg-sparkle 300ms cubic-bezier(0.22, 1, 0.36, 1) 940ms forwards;
+}
+
+/* Reuses existing <TwiggyLogo size="lg" /> cleanly without modifying TwiggyLogo.tsx */
+.brandLockup {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation:
+    tg-lockup-center 440ms cubic-bezier(0.22, 1, 0.36, 1) 1060ms both,
+    tg-lockup-settle 240ms cubic-bezier(0.34, 1.36, 0.64, 1) 1500ms forwards,
+    tg-lockup-exit 220ms cubic-bezier(0.22, 1, 0.36, 1) 1760ms forwards;
+}
+
+.brandLockup > span > svg {
+  opacity: 0;
+  transform: scale(0.92);
+  animation: tg-emblem-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 1020ms forwards;
+}
+
+.brandLockup > span > span:last-child {
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  transform: translateX(-6px);
+  animation: tg-wordmark-in 400ms cubic-bezier(0.22, 1, 0.36, 1) 1140ms forwards;
+}
+
+.skipButton {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 10000;
+  opacity: 0;
+  animation: tg-skip-in 200ms ease-out 220ms forwards;
+}
+
+@keyframes tg-glow-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tg-glow-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes tg-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tg-steam-drift {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  35% {
+    opacity: 0.95;
+  }
+  78% {
+    opacity: 0.8;
+    transform: translateY(-1.5px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes tg-sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes tg-sketch-exit {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+
+@keyframes tg-emblem-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tg-lockup-center {
+  from {
+    transform: translateX(78px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes tg-wordmark-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0% 0 0);
+    transform: translateX(0);
+  }
+}
+
+@keyframes tg-lockup-settle {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.022);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes tg-lockup-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes tg-curtain-open {
+  from {
+    --tg-reveal: -14%;
+  }
+  to {
+    --tg-reveal: 130%;
+  }
+}
+
+@keyframes tg-curtain-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes tg-skip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tg-skip-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

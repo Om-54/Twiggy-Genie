@@ -30,6 +30,8 @@ export const metadata: Metadata = {
     'Discover Indian kitchens and order with live dietary & allergen Safety Passports, Smart Rescue trade-offs, and AI chat across six cities.',
 };
 
+const INTRO_BOOTSTRAP_SCRIPT = `(function(){try{var d=document.documentElement;var p=window.location.pathname;var s=window.location.search||'';var rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;var h=window.location.hostname;var devReplay=(h==='localhost'||h==='127.0.0.1')&&s.indexOf('intro=replay')!==-1;var blockedAuth=s.indexOf('code=')!==-1||s.indexOf('error=')!==-1||s.indexOf('auth=')!==-1;var seen=false;try{if(devReplay){window.sessionStorage.removeItem('twiggy_intro_seen_v1');}seen=window.sessionStorage.getItem('twiggy_intro_seen_v1')==='1';}catch(e){}if(p==='/'&&!blockedAuth&&!rm&&!seen){d.dataset.tgIntro='active';try{window.sessionStorage.setItem('twiggy_intro_seen_v1','1');}catch(e){}setTimeout(function(){if(d.dataset.tgIntro==='active'){delete d.dataset.tgIntro;}},2900);}else{try{window.sessionStorage.setItem('twiggy_intro_seen_v1','1');}catch(e){}}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -38,8 +40,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${manrope.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOTSTRAP_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-[#C44517]/15 selection:text-[#20251F]">
         {children}
         <TwiggyCareMount />
