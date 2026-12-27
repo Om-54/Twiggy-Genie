@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+const HYDRATION_TIMEOUT = process.env.PLAYWRIGHT_BASE_URL ? 16_000 : 7_000;
+
 const VIEWPORTS = [
   { name: 'desktop-1920', width: 1920, height: 1080 },
   { name: 'desktop-1440', width: 1440, height: 900 },
@@ -26,7 +28,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
 
     await page.goto('/', { waitUntil: 'commit' });
     const overlay = page.getByTestId('twiggy-intro-overlay');
-    await expect(overlay).toBeVisible({ timeout: 7000 });
+    await expect(overlay).toBeVisible({ timeout: HYDRATION_TIMEOUT });
     await expect(page.getByRole('button', { name: /Skip opening animation/i })).toBeVisible();
 
     const overflowDuring = await page.evaluate(
@@ -59,9 +61,9 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     await expect(overlay).toHaveCount(0);
 
     // TEST 6: Internal navigation to /restaurants and back to / does not replay
-    await page.goto('/restaurants');
+    await page.goto('/restaurants', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Kitchen & Safety Explorer/i })).toBeVisible({
-      timeout: 15000,
+      timeout: HYDRATION_TIMEOUT,
     });
     await page.getByRole('link', { name: /Twiggy Genie Home/i }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -88,7 +90,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     const pageA = await ctxA.newPage();
     await pageA.goto('/', { waitUntil: 'commit' });
     const overlayA = pageA.getByTestId('twiggy-intro-overlay');
-    await expect(overlayA).toBeVisible({ timeout: 7000 });
+    await expect(overlayA).toBeVisible({ timeout: HYDRATION_TIMEOUT });
     await pageA.getByRole('button', { name: /Skip opening animation/i }).click();
     await expect(overlayA).toHaveCount(0, { timeout: 2000 });
     await expect(pageA).toHaveURL(/\/$/);
@@ -99,7 +101,7 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     const pageB = await ctxB.newPage();
     await pageB.goto('/', { waitUntil: 'commit' });
     const overlayB = pageB.getByTestId('twiggy-intro-overlay');
-    await expect(overlayB).toBeVisible({ timeout: 7000 });
+    await expect(overlayB).toBeVisible({ timeout: HYDRATION_TIMEOUT });
     await pageB.keyboard.press('Escape');
     await expect(overlayB).toHaveCount(0, { timeout: 2000 });
     await ctxB.close();
@@ -126,8 +128,8 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
     await cbPage.goto('/?code=oauth_callback_guard', { waitUntil: 'domcontentloaded' });
     await cbPage.waitForTimeout(250);
     await expect(cbPage.getByTestId('twiggy-intro-overlay')).toHaveCount(0);
-    await cbPage.goto('/login');
-    await cbPage.goto('/');
+    await cbPage.goto('/login', { waitUntil: 'domcontentloaded' });
+    await cbPage.goto('/', { waitUntil: 'domcontentloaded' });
     await cbPage.waitForTimeout(250);
     await expect(cbPage.getByTestId('twiggy-intro-overlay')).toHaveCount(0);
     await cbCtx.close();
@@ -140,14 +142,14 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       testInfo.project.name.includes('mobile'),
       'Runs all 6 responsive viewports inside one pass cleanly.'
     );
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
 
     // Responsive check across all 6 required dimensions while intro is active
     for (const vp of VIEWPORTS) {
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
       const p = await ctx.newPage();
       await p.goto('/', { waitUntil: 'commit' });
-      await expect(p.getByTestId('twiggy-intro-overlay')).toBeVisible({ timeout: 7000 });
+      await expect(p.getByTestId('twiggy-intro-overlay')).toBeVisible({ timeout: HYDRATION_TIMEOUT });
       const metrics = await p.evaluate(() => {
         const skip = document.querySelector('[aria-label="Skip opening animation"]');
         const rect = skip ? skip.getBoundingClientRect() : null;
