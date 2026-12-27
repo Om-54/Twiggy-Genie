@@ -2,7 +2,7 @@
 
 **Audit Date:** 2026-12-27 IST  
 **Repository:** https://github.com/Om-54/Twiggy-Genie  
-**Live Website:** https://twiggy-genie-woad-one.vercel.app  
+**Live Website:** https://twiggy-genie-woad-one.vercel.app (Deployment `dpl_2axJ4uiUppeAHsarjk5S19GcVzkh`, Rollback: `https://twiggy-genie-7h6pzpyxu-orahangdale675-6627s-projects.vercel.app`)  
 **Remote MCP Server:** `https://twiggy-genie-woad-one.vercel.app/mcp`
 
 ---

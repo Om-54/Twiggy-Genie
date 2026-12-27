@@ -10,6 +10,10 @@ export default defineConfig({
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000',
     trace: 'on-first-retry',
+    // Avoid Chromium HTTP/3 QUIC & AsyncDns NAT64 stalls when driving remote Vercel HTTPS deployments
+    launchOptions: process.env.PLAYWRIGHT_BASE_URL
+      ? { args: ['--disable-quic', '--disable-features=AsyncDns'] }
+      : undefined,
   },
   projects: [
     {

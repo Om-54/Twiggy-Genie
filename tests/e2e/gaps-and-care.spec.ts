@@ -119,7 +119,7 @@ test.describe('Twiggy Care, Traceability Gap Closures & Layout Matrix E2E', () =
     await page.locator('summary:has-text("Custom Delivery Coordinates")').click();
     await page.getByRole('button', { name: /Reset to Default/i }).click();
     await page.getByRole('button', { name: /Save Safety Profile/i }).click();
-    await expect(page.getByText(/Safety profile.*saved/i)).toBeVisible({ timeout: 25000 });
+    await expect(page.getByText(/Safety profile.*saved/i)).toBeVisible({ timeout: 35000 });
 
     // 3. AC-030, AC-032, AC-077: Live 2-turn Genie MCP conversation + latency badge + persisted reload
     await page.goto('/genie');
@@ -148,7 +148,7 @@ test.describe('Twiggy Care, Traceability Gap Closures & Layout Matrix E2E', () =
     // 4. AC-078: Place order & advance tracker UI all the way to DELIVERED (confirming cancel locks after PREPARING)
     await page.goto('/checkout');
     await page.getByRole('button', { name: /Confirm Simulated Order/i }).click();
-    await expect(page).toHaveURL(/\/orders\/ORD-/, { timeout: 25000 });
+    await expect(page).toHaveURL(/\/orders\/ORD-/, { timeout: 35000 });
     const ordId = page.url().split('/orders/')[1]?.split('?')[0] ?? '';
     expect(ordId).toMatch(/^ORD-/);
 
