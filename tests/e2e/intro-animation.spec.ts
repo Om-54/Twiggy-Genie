@@ -163,12 +163,12 @@ test.describe('Twiggy Genie Opening Animation E2E', () => {
       await ctx.close();
     }
 
-    // TEST 13: Aborting client JS bundles leaves SSR homepage accessible within failsafe (<3.2s after DOMContentLoaded)
+    // TEST 13: Aborting client JS bundles clears pre-hydration curtain via script-error failsafe (<2.5s)
     const failCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const failPage = await failCtx.newPage();
     await failPage.route('**/_next/static/**/*.js', (route) => route.abort());
     await failPage.goto('/', { waitUntil: 'domcontentloaded' });
-    await failPage.waitForTimeout(3000);
+    await failPage.waitForTimeout(2500);
     const tgAttr = await failPage.evaluate(() => document.documentElement.dataset.tgIntro ?? null);
     expect(tgAttr).toBeNull();
     await expect(failPage.getByRole('heading', { name: /deterministic receipts/i })).toBeVisible();
